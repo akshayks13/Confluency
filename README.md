@@ -1,10 +1,16 @@
-![Confluency logo showing three streams converging into one arrow](docs/assets/confluency-logo.svg)
+<p align="center">
+  <img src="docs/assets/confluency-logo.svg" alt="Confluency logo showing three streams converging into one arrow">
+</p>
 
-# Candidate data transformer
+<h1 align="center">Candidate data transformer</h1>
 
-Confluency combines recruiter CSV exports, applicant tracking system (ATS) JSON, and public GitHub profiles into candidate records. It normalizes fields, groups matching records, tracks field origins, and scores data confidence. A YAML configuration can reshape the JSON for another system.
+<p align="center">
+  Confluency combines recruiter CSV exports, applicant tracking system (ATS) JSON, and public GitHub profiles into candidate records. It normalizes fields, groups matching records, tracks field origins, and scores data confidence. A YAML configuration can reshape the JSON for another system.
+</p>
 
-[Quick start](#quick-start) · [Architecture](#architecture) · [Projection](#projection-engine) · [Outputs](#outputs) · [Tests](#tests)
+<p align="center">
+  <a href="#quick-start">Quick start</a> · <a href="#architecture">Architecture</a> · <a href="#projection-engine">Projection</a> · <a href="#outputs">Outputs</a> · <a href="#tests">Tests</a>
+</p>
 
 ## Quick start
 
@@ -50,31 +56,41 @@ Without `--output`, JSON goes to stdout. `--no-provenance` removes the provenanc
 
 ## Architecture
 
-![Recruiter CSV, ATS JSON, and GitHub feed adapters that produce raw extractions. The pipeline groups, merges, and scores them, then returns default or custom JSON with a run report.](docs/assets/architecture.svg)
+<p align="center">
+  <img src="docs/assets/architecture.svg" alt="Recruiter CSV, ATS JSON, and GitHub feed adapters that produce raw extractions. The pipeline groups, merges, and scores them, then returns default or custom JSON with a run report.">
+</p>
 
 Adapters produce `RawExtraction` records. The pipeline builds a `CanonicalCandidate` per group, then projects it into the selected output format. New sources implement the [SourceAdapter](transformer/adapters/base.py) interface and can be passed to [Pipeline](transformer/pipeline.py) directly.
 
 ### Pipeline flow
 
-![Six stages in sequence: adapt, resolve identity, merge, score, project, and validate, followed by JSON output.](docs/assets/pipeline-flow.svg)
+<p align="center">
+  <img src="docs/assets/pipeline-flow.svg" alt="Six stages in sequence: adapt, resolve identity, merge, score, project, and validate, followed by JSON output.">
+</p>
 
 Schema errors and semantic warnings are recorded in the run’s validation summary. Candidates that fail during processing are counted separately. The CLI exits with status 1 if a source fails, a candidate fails, or validation finds a schema error. The output includes records that could be processed and the run’s error details.
 
 ### Identity resolution
 
-![Records link through any shared email or an unambiguous name-and-phone match. Records with insufficient contact information stay separate.](docs/assets/identity-resolution.svg)
+<p align="center">
+  <img src="docs/assets/identity-resolution.svg" alt="Records link through any shared email or an unambiguous name-and-phone match. Records with insufficient contact information stay separate.">
+</p>
 
 The resolver compares all normalized emails and strips Gmail `+` tags when matching. An email-free record can join a group through its normalized name and phone when that match is unambiguous. Records with only a name stay separate. Candidate IDs are derived from the alphabetically first email in the final group, with a UUID v5 fallback for groups without email. An ID can change when additional source data changes the group’s identifying details.
 
 ### Normalization examples
 
-![Seven before-and-after examples covering names, emails, phones, dates, locations, skills, and URLs.](docs/assets/normalization.svg)
+<p align="center">
+  <img src="docs/assets/normalization.svg" alt="Seven before-and-after examples covering names, emails, phones, dates, locations, skills, and URLs.">
+</p>
 
 Normalizers run on identity fields during grouping and on other raw values during merge. Skills are matched against the [skills taxonomy](resources/skills_taxonomy.json). Unknown skills are kept with lower confidence.
 
 ### Merge and conflict resolution
 
-![A candidate group splits into scalar and multi-value merge rules. The results come together in a canonical record.](docs/assets/merge-conflicts.svg)
+<p align="center">
+  <img src="docs/assets/merge-conflicts.svg" alt="A candidate group splits into scalar and multi-value merge rules. The results come together in a canonical record.">
+</p>
 
 - **Scalar fields** such as name, headline, location, and stated years of experience use the highest field confidence. The adapter’s base confidence contributes to that score. Provenance flags values that differ from the selected value.
 - **Emails and phones** are deduplicated by normalized value, with provenance retained from each source. **Skills** combine aliases and sources and keep the highest score. GitHub language signals receive a `0.85` multiplier.
@@ -86,7 +102,9 @@ The overall score is a weighted average of field scores for email, name, phones,
 
 ### Projection engine
 
-![The canonical record and YAML config feed the custom projection. Each rule resolves a source path, filters and transforms the value, applies the missing-value policy, and writes the target. Optional metadata can be added to the JSON.](docs/assets/projection-engine.svg)
+<p align="center">
+  <img src="docs/assets/projection-engine.svg" alt="The canonical record and YAML config feed the custom projection. Each rule resolves a source path, filters and transforms the value, applies the missing-value policy, and writes the target. Optional metadata can be added to the JSON.">
+</p>
 
 The default view serializes the canonical fields. A custom view can select and rename fields, filter arrays, apply transforms, and choose how to handle missing values. The following rules come from the [ATS integration config](configs/ats_integration.yaml).
 
