@@ -278,6 +278,25 @@ class TestBlogUrl:
 
 class TestGitHubAdapterErrorCases:
 
+    @patch("requests.get")
+    def test_organization_profile_is_rejected(self, mock_get):
+        mock_get.return_value = _mock_response(200, {"type": "Organization", "name": "Acme"})
+        adapter = GitHubAdapter("https://github.com/acme")
+        assert adapter.extract() == []
+        assert adapter.failure
+        assert mock_get.call_count == 1
+
+    @patch("time.sleep")
+    @patch("requests.get")
+    def test_malformed_retry_after_falls_back_to_backoff(self, mock_get, sleep):
+        mock_get.side_effect = [
+            _mock_response(429, headers={"Retry-After": "invalid"}),
+            _mock_response(200, _PROFILE),
+            _mock_response(200, _REPOS),
+        ]
+        assert len(GitHubAdapter("https://github.com/alice").extract()) == 1
+        sleep.assert_called_once_with(1)
+
     def test_invalid_url_returns_empty(self):
         result = GitHubAdapter("https://notgithub.com/user").extract()
         assert result == []
@@ -347,8 +366,8 @@ class TestUsernameExtraction:
     def test_trailing_slash(self):
         assert GitHubAdapter("https://github.com/alice/").username == "alice"
 
-    def test_url_with_repo_path(self):
-        assert GitHubAdapter("https://github.com/alice/my-repo").username == "alice"
+    def test_url_with_repo_path_is_rejected(self):
+        assert GitHubAdapter("https://github.com/alice/my-repo").username is None
 
     def test_http_scheme(self):
         assert GitHubAdapter("http://github.com/alice").username == "alice"

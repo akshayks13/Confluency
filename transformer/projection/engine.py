@@ -15,7 +15,7 @@ Path resolution supports:
 from __future__ import annotations
 
 import dataclasses
-import logging
+import operator
 import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -23,13 +23,21 @@ from typing import Any, Dict, List, Optional
 from transformer.models.canonical import (
     CanonicalCandidate,
     ProjectionValidationError,
+    format_utc,
 )
-from transformer.projection.config import ProjectionConfig, FieldSpec
+from transformer.projection.config import FILTER_EXPRESSION, FieldSpec, ProjectionConfig, validate_field_specs
 from transformer.projection.transformers import apply_transform
 
-logger = logging.getLogger(__name__)
-
-_INDEX_RE = re.compile(r"^(.+?)\[(\d+|\*)\](.*)$")
+_INDEX_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9_]*)\[(\d+|\*)\]")
+_COMPARISONS = {
+    ">": operator.gt,
+    "<": operator.lt,
+    ">=": operator.ge,
+    "<=": operator.le,
+    "=": operator.eq,
+    "==": operator.eq,
+    "!=": operator.ne,
+}
 
 
 class ProjectionEngine:
@@ -39,6 +47,7 @@ class ProjectionEngine:
     """
 
     def __init__(self, config: ProjectionConfig):
+        validate_field_specs(config.fields)
         self.config = config
 
     def project(self, candidate: CanonicalCandidate) -> Dict[str, Any]:
@@ -62,9 +71,6 @@ class ProjectionEngine:
             except ProjectionValidationError:
                 errors.append(spec.source)
                 continue
-            except Exception as e:
-                logger.warning("projection_field_error | field=%s | error=%s", spec.source, e)
-                value = None
 
             if value is _OMIT_SENTINEL:
                 continue   # omit policy
@@ -98,8 +104,8 @@ class ProjectionEngine:
         out: Dict[str, Any] = {
             "candidate_id": candidate.candidate_id,
             "full_name": candidate.full_name,
-            "emails": candidate.emails,
-            "phones": candidate.phones,
+            "emails": list(candidate.emails),
+            "phones": list(candidate.phones),
             "location": _serialize_location(candidate.location),
             "links": _serialize_links(candidate.links),
             "headline": candidate.headline,
@@ -115,9 +121,9 @@ class ProjectionEngine:
         if self.config.provenance:
             out["provenance"] = [_serialize_provenance(p) for p in candidate.provenance]
 
-        out["sources_ingested"] = candidate.sources_ingested
+        out["sources_ingested"] = list(candidate.sources_ingested)
         out["pipeline_version"] = candidate.pipeline_version
-        out["created_at"] = candidate.created_at.isoformat() + "Z"
+        out["created_at"] = format_utc(candidate.created_at)
 
         return out
 
@@ -130,55 +136,25 @@ class ProjectionEngine:
         Resolve a dot-path (with optional array indexing) against the canonical record.
         Returns None if the path resolves to nothing — never raises.
         """
-        parts = path.split(".")
-        current: Any = candidate
+        return _serialize_value(self._resolve_parts(candidate, path.split(".")))
 
-        for part in parts:
-            if current is None:
-                return None
+    def _resolve_parts(self, current: Any, parts: list[str]) -> Any:
+        if current is None or not parts:
+            return current
 
-            # Check for array index: field[0] or field[*]
-            m = _INDEX_RE.match(part)
-            if m:
-                field_name = m.group(1)
-                index_str = m.group(2)
-                remainder = m.group(3)  # e.g. ".subfield"
+        part, *rest = parts
+        indexed = _INDEX_RE.fullmatch(part)
+        if not indexed:
+            return self._resolve_parts(_get_attr(current, part), rest)
 
-                # Get the list
-                current = _get_attr(current, field_name)
-                if not isinstance(current, list):
-                    return None
-
-                if index_str == "*":
-                    # Wildcard: apply rest of path to each item
-                    result = [
-                        self._resolve_path_from(item, remainder.lstrip("."))
-                        for item in current
-                    ]
-                    return result
-                else:
-                    idx = int(index_str)
-                    if idx >= len(current):
-                        logger.debug("path_resolves_null | path=%s | list_len=%d", path, len(current))
-                        return None
-                    current = current[idx]
-
-                    if remainder:
-                        current = self._resolve_path_from(current, remainder.lstrip("."))
-            else:
-                current = _get_attr(current, part)
-
-        return _serialize_value(current)
-
-    def _resolve_path_from(self, obj: Any, path: str) -> Any:
-        """Resolve a remaining path from an object."""
-        if not path:
-            return _serialize_value(obj)
-        parts = path.split(".", 1)
-        val = _get_attr(obj, parts[0])
-        if len(parts) > 1:
-            return self._resolve_path_from(val, parts[1])
-        return _serialize_value(val)
+        field, index = indexed.groups()
+        items = _get_attr(current, field)
+        if not isinstance(items, list):
+            return None
+        if index == "*":
+            return [self._resolve_parts(item, rest) for item in items]
+        position = int(index)
+        return self._resolve_parts(items[position], rest) if position < len(items) else None
 
     # ------------------------------------------------------------------
     # Filter / Transform / Missing policy
@@ -192,38 +168,27 @@ class ProjectionEngine:
         if not filter_spec or not isinstance(value, list):
             return value
 
-        m = re.match(r"(\w+)\s*(>|<|>=|<=|=|!=)\s*(.+)", filter_spec.strip())
-        if not m:
-            return value
+        match = FILTER_EXPRESSION.fullmatch(filter_spec.strip())
+        if match is None:
+            return value  # Config validation rejects malformed expressions.
 
-        attr, op, threshold_str = m.group(1), m.group(2), m.group(3).strip()
-
-        try:
-            threshold: Any
-            if threshold_str.lower() in ("true", "false"):
-                threshold = threshold_str.lower() == "true"
-            else:
-                threshold = float(threshold_str)
-        except ValueError:
-            threshold = threshold_str
+        attr, comparator, threshold_text = match.groups()
+        compare = _COMPARISONS[comparator]
+        if threshold_text.lower() in ("true", "false"):
+            threshold = threshold_text.lower() == "true"
+        else:
+            try:
+                threshold = float(threshold_text)
+            except ValueError:
+                threshold = threshold_text
 
         filtered = []
         for item in value:
-            item_val = _get_attr(item, attr) if not isinstance(item, dict) else item.get(attr)
+            item_val = _get_attr(item, attr)
             if item_val is None:
                 continue
             try:
-                if op == ">" and item_val > threshold:
-                    filtered.append(item)
-                elif op == "<" and item_val < threshold:
-                    filtered.append(item)
-                elif op == ">=" and item_val >= threshold:
-                    filtered.append(item)
-                elif op == "<=" and item_val <= threshold:
-                    filtered.append(item)
-                elif op in ("=", "==") and item_val == threshold:
-                    filtered.append(item)
-                elif op == "!=" and item_val != threshold:
+                if compare(item_val, threshold):
                     filtered.append(item)
             except TypeError:
                 continue
@@ -240,7 +205,7 @@ class ProjectionEngine:
         self, value: Any, spec: FieldSpec, candidate: CanonicalCandidate
     ) -> Any:
         """Apply missing value policy when value is None or empty list."""
-        is_missing = value is None or value == [] or value == {}
+        is_missing = value is None or value in ("", [], {})
 
         if not is_missing:
             return value
@@ -248,11 +213,6 @@ class ProjectionEngine:
         effective_policy = spec.missing_policy or self.config.missing_value_policy
 
         if spec.required or effective_policy == "error":
-            logger.error(
-                "required_field_missing | field=%s | candidate_id=%s",
-                spec.source,
-                candidate.candidate_id,
-            )
             raise ProjectionValidationError(
                 f"Required field '{spec.source}' is missing for candidate {candidate.candidate_id}"
             )
@@ -293,8 +253,10 @@ def _serialize_value(val: Any) -> Any:
         return _serialize_dataclass(val)
     if isinstance(val, list):
         return [_serialize_value(v) for v in val]
+    if isinstance(val, dict):
+        return {key: _serialize_value(value) for key, value in val.items()}
     if isinstance(val, datetime):
-        return val.isoformat() + "Z"
+        return format_utc(val)
     return val
 
 
@@ -332,7 +294,7 @@ def _serialize_links(links) -> Dict:
         "linkedin": links.linkedin,
         "github": links.github,
         "portfolio": links.portfolio,
-        "other": links.other,
+        "other": list(links.other),
     }
 
 
@@ -340,8 +302,8 @@ def _serialize_skill(skill) -> Dict:
     return {
         "name": skill.name,
         "confidence": skill.confidence,
-        "sources": skill.sources,
-        "aliases_seen": skill.aliases_seen,
+        "sources": list(skill.sources),
+        "aliases_seen": list(skill.aliases_seen),
     }
 
 
@@ -373,7 +335,7 @@ def _serialize_provenance(prov) -> Dict:
         "raw_value": prov.raw_value,
         "normalized_value": str(prov.normalized_value) if prov.normalized_value is not None else None,
         "confidence": prov.confidence,
-        "extracted_at": prov.extracted_at.isoformat() + "Z",
+        "extracted_at": format_utc(prov.extracted_at),
         "conflict": prov.conflict,
         "conflict_resolution": prov.conflict_resolution,
     }

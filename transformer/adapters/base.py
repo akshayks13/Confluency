@@ -29,6 +29,7 @@ class SourceAdapter(ABC):
 
     # Source-level base confidence — subclasses override
     BASE_CONFIDENCE: float = 0.5
+    failure: str | None = None
 
     @abstractmethod
     def extract(self) -> List[RawExtraction]:
@@ -47,6 +48,11 @@ class SourceAdapter(ABC):
             self.source_type,
             " | ".join(f"{k}={v}" for k, v in context.items()),
         )
+
+    def _fail(self, message: str, **context) -> List[RawExtraction]:
+        self.failure = message
+        self._warn(message, **context)
+        return []
 
     def _info(self, message: str, **context) -> None:
         logger.info(

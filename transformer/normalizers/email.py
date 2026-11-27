@@ -18,35 +18,36 @@ from typing import Optional, Tuple
 _EMAIL_RE = re.compile(r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}")
 _MAILTO_RE = re.compile(r"^mailto:", re.IGNORECASE)
 _ANGLE_RE = re.compile(r"^<(.+)>$")
+_DOMAIN_LABEL = re.compile(r"[^\W_](?:[\w-]*[^\W_])?", re.UNICODE)
 
 
 def normalize_email(raw: Optional[str]) -> Tuple[Optional[str], float]:
     """Returns (normalized_email, confidence)."""
-    if not raw or not raw.strip():
+    if not isinstance(raw, str) or not raw.strip():
         return None, 0.0
 
-    email = raw.strip()
-
-    # Strip mailto: prefix
-    email = _MAILTO_RE.sub("", email)
+    email = _MAILTO_RE.sub("", raw.strip()).strip()
 
     # Strip angle brackets
     m = _ANGLE_RE.match(email)
     if m:
         email = m.group(1)
 
-    email = email.strip()
+    email = _MAILTO_RE.sub("", email.strip()).strip()
 
     # Validate structure
-    if "@" not in email:
+    if email.count("@") != 1 or any(char.isspace() for char in email):
         return None, 0.0
 
     local, _, domain = email.partition("@")
-    if not local or not domain or "." not in domain:
+    labels = domain.split(".")
+    if not local or len(labels) < 2 or any(
+        not _DOMAIN_LABEL.fullmatch(label) or "_" in label for label in labels
+    ):
         return None, 0.0
 
     # Check for double dots in local part (invalid)
-    if ".." in local:
+    if ".." in local or local.startswith(".") or local.endswith("."):
         return None, 0.0
 
     normalized = f"{local.lower()}@{domain.lower()}"

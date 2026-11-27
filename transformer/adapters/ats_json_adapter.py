@@ -1,8 +1,7 @@
 """
 ats_json_adapter.py — ATS JSON blob source adapter.
 
-The ATS uses its own field names. A mapping config translates them to canonical names.
-Unknown fields are preserved in a pass-through dict (not discarded).
+Recognized ATS fields are mapped to the raw extraction model.
 
 Supports both a list of candidates and a single candidate object at the root.
 """
@@ -10,12 +9,13 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from transformer.adapters.base import SourceAdapter
 from transformer.models.canonical import RawExtraction
+from transformer.normalizers.date_norm import normalize_years_experience
 from transformer.normalizers.email import normalize_email
 
 logger = logging.getLogger(__name__)
@@ -55,6 +55,10 @@ _ATS_FIELD_MAP: Dict[str, str] = {
     "workHistory": "experience",
     "work_history": "experience",
     "jobs": "experience",
+    "yearsExperience": "years_experience",
+    "years_experience": "years_experience",
+    "yearsOfExperience": "years_experience",
+    "years_of_experience": "years_experience",
     # Education
     "education": "education",
     "educationHistory": "education",
@@ -86,11 +90,11 @@ class ATSJsonAdapter(SourceAdapter):
         self.source_id = f"ats_json:{self.file_path.name}"
 
     def extract(self) -> List[RawExtraction]:
-        if not self.file_path.exists():
-            self._warn("File not found", file=str(self.file_path))
-            return []
-
-        content = self.file_path.read_text(encoding="utf-8", errors="replace").strip()
+        self.failure = None
+        try:
+            content = self.file_path.read_text(encoding="utf-8-sig").strip()
+        except (OSError, UnicodeError) as exc:
+            return self._fail("Could not read ATS JSON", file=self.file_path, error=exc)
         if not content:
             self._warn("Empty file", file=str(self.file_path))
             return []
@@ -98,8 +102,7 @@ class ATSJsonAdapter(SourceAdapter):
         try:
             data = json.loads(content)
         except json.JSONDecodeError as e:
-            self._warn("JSON parse error", file=str(self.file_path), error=str(e))
-            return []
+            return self._fail("JSON parse error", file=self.file_path, error=e)
 
         # Support both list and single-object formats
         if isinstance(data, list):
@@ -108,13 +111,17 @@ class ATSJsonAdapter(SourceAdapter):
             # Could be {"candidates": [...]} or a single candidate
             if "candidates" in data:
                 records = data["candidates"]
+                if not isinstance(records, list):
+                    return self._fail("Expected a candidates array", file=self.file_path)
             elif "data" in data:
-                records = data["data"] if isinstance(data["data"], list) else [data["data"]]
+                payload = data["data"]
+                if not isinstance(payload, (dict, list)):
+                    return self._fail("Expected a data object or array", file=self.file_path)
+                records = payload if isinstance(payload, list) else [payload]
             else:
                 records = [data]
         else:
-            self._warn("Unexpected JSON structure", type=type(data).__name__)
-            return []
+            return self._fail("Unexpected JSON structure", type=type(data).__name__)
 
         results = []
         for i, record in enumerate(records):
@@ -139,10 +146,10 @@ class ATSJsonAdapter(SourceAdapter):
                     mapped[canonical] = value
 
         name = _str(mapped.get("full_name"))
-        email = _str(mapped.get("email"))
-        normalized_email, _ = normalize_email(email)
+        email_value = mapped.get("email")
+        emails = _strings(email_value)
 
-        if not name and not normalized_email:
+        if not name and not any(normalize_email(email)[0] for email in emails):
             logger.debug("ATS record %d skipped: no name or email", index)
             return None
 
@@ -165,17 +172,19 @@ class ATSJsonAdapter(SourceAdapter):
         return RawExtraction(
             source_id=self.source_id,
             source_type=self.source_type,
-            extracted_at=datetime.utcnow(),
+            extracted_at=datetime.now(timezone.utc),
             base_confidence=self.BASE_CONFIDENCE,
             full_name=name,
-            emails=[email] if email else [],
-            phones=[_str(mapped.get("phone"))] if mapped.get("phone") else [],
+            emails=emails,
+            phones=_strings(mapped.get("phone")),
             location_raw=_str(mapped.get("location")),
             headline=_str(mapped.get("headline")),
+            years_experience=normalize_years_experience(mapped.get("years_experience")),
             skills_raw=skills_raw,
             experience=experience,
             education=education,
             links=links,
+            record_key=f"{self.file_path.absolute()}:{index}",
         )
 
 
@@ -184,17 +193,22 @@ class ATSJsonAdapter(SourceAdapter):
 # ---------------------------------------------------------------------------
 
 def _str(val: Any) -> Optional[str]:
-    if val is None:
+    if isinstance(val, bool) or not isinstance(val, (str, int, float)):
         return None
     s = str(val).strip()
     return s if s else None
+
+
+def _strings(value: Any) -> List[str]:
+    values = value if isinstance(value, list) else [value]
+    return [text for item in values if (text := _str(item))]
 
 
 def _parse_skills(val: Any) -> List[str]:
     if not val:
         return []
     if isinstance(val, list):
-        return [str(s).strip() for s in val if s]
+        return _strings(val)
     if isinstance(val, str):
         import re
         return [s.strip() for s in re.split(r"[,;|]", val) if s.strip()]
@@ -214,10 +228,11 @@ def _parse_experience(exp_val: Any, mapped: dict) -> List[dict]:
                 "title": _str(job.get("title") or job.get("jobTitle") or job.get("job_title")) or "",
                 "start": _str(job.get("start") or job.get("startDate") or job.get("start_date")),
                 "end": _str(job.get("end") or job.get("endDate") or job.get("end_date")),
-                "is_current": bool(job.get("current") or job.get("isCurrent") or job.get("is_current")),
+                "is_current": any(str(job.get(key)).strip().lower() in ("true", "1")
+                                  for key in ("current", "isCurrent", "is_current")),
                 "summary": _str(job.get("summary") or job.get("description")),
             })
-    elif not entries:
+    if not entries:
         # Fallback: top-level current_company + title
         company = _str(mapped.get("current_company"))
         title = _str(mapped.get("title"))

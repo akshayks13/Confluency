@@ -2,25 +2,17 @@
 conflict.py — Merge engine and conflict resolution.
 
 Takes a list of RawExtraction objects for the same candidate and produces
-a single CanonicalCandidate with full provenance.
-
-Source priority (descending, highest wins for scalar conflicts):
-  1. ats_json   → 0.88
-  2. csv        → 0.85
-  3. github     → 0.75
-  4. resume     → 0.65
-  5. notes      → 0.50
+a single CanonicalCandidate with field provenance.
 
 For multi-value fields (emails, phones, skills, experience, education):
   → Union all values, deduplicate by normalized form.
 
 For scalar fields (full_name, location, headline):
-  → Highest source priority wins. Conflicts logged in provenance.
+  → Highest field confidence wins. Alternative values are flagged in provenance.
 """
 from __future__ import annotations
 
 import logging
-import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -31,7 +23,6 @@ from transformer.models.canonical import (
     Skill,
     ExperienceEntry,
     EducationEntry,
-    Links,
     RawExtraction,
 )
 from transformer.normalizers.email import normalize_email
@@ -40,18 +31,9 @@ from transformer.normalizers.name import normalize_name
 from transformer.normalizers.location import normalize_location
 from transformer.normalizers.skills import normalize_skill
 from transformer.normalizers.url import normalize_url, classify_url
-from transformer.normalizers.date_norm import normalize_date, normalize_date_range
+from transformer.normalizers.date_norm import normalize_date, normalize_date_range, normalize_years_experience
 
 logger = logging.getLogger(__name__)
-
-_SOURCE_PRIORITY: Dict[str, float] = {
-    "ats_json": 0.88,
-    "csv": 0.85,
-    "github": 0.75,
-    "resume": 0.65,
-    "notes": 0.50,
-}
-
 
 def merge_extractions(
     candidate_id: str,
@@ -61,28 +43,25 @@ def merge_extractions(
     Merge all extractions for one candidate into a single CanonicalCandidate.
     """
     candidate = CanonicalCandidate(candidate_id=candidate_id)
-    candidate.sources_ingested = [e.source_id for e in extractions]
+    candidate.sources_ingested = list(dict.fromkeys(e.source_id for e in extractions))
 
-    # Sort by source priority descending — highest priority processed last
-    # (later values overwrite scalars, so highest priority should be last)
     extractions_sorted = sorted(
         extractions,
-        key=lambda e: _source_priority(e.source_type),
+        key=lambda e: e.base_confidence,
+        reverse=True,
     )
 
     provenance: List[ProvenanceEntry] = []
 
     # --- Multi-value fields (union all) ---
-    all_emails: Dict[str, Tuple[str, str, str]] = {}   # normalized → (raw, source_id, method)
-    all_phones: Dict[str, Tuple[str, str, str]] = {}
+    all_emails: set[str] = set()
+    all_phones: set[str] = set()
     all_skills: Dict[str, List[Any]] = {}              # canonical → [aliases, max_conf, sources]
 
-    # --- Scalar fields (last-writer-wins by priority, conflicts logged) ---
-    scalar_candidates: Dict[str, List[Tuple[Any, float, str, str]]] = {}
-    # field → [(value, confidence, source_id, method)]
+    scalar_candidates: Dict[str, List[Tuple[Any, float, str]]] = {}
 
     for extraction in extractions_sorted:
-        src_priority = _source_priority(extraction.source_type)
+        src_priority = max(0.0, min(extraction.base_confidence, 1.0))
         source_id = extraction.source_id
         now = extraction.extracted_at
 
@@ -90,25 +69,21 @@ def merge_extractions(
         for raw_email in extraction.emails:
             norm, conf = normalize_email(raw_email)
             if norm:
-                method = "structured_field" if extraction.source_type in ("csv", "ats_json") else "regex"
-                if norm not in all_emails:
-                    all_emails[norm] = (raw_email, source_id, method)
-                    provenance.append(_prov("emails", source_id, method, raw_email, norm, conf * src_priority, now))
+                method = "regex" if extraction.source_type == "github" else "structured_field"
+                all_emails.add(norm)
+                provenance.append(_prov("emails", source_id, method, raw_email, norm, conf * src_priority, now))
 
         # ---- Phones ----
         for raw_phone in extraction.phones:
             norm, conf = normalize_phone(raw_phone)
             if norm:
-                method = "structured_field" if extraction.source_type in ("csv", "ats_json") else "regex"
-                if norm not in all_phones:
-                    all_phones[norm] = (raw_phone, source_id, method)
-                    provenance.append(_prov("phones", source_id, method, raw_phone, norm, conf * src_priority, now))
+                all_phones.add(norm)
+                provenance.append(_prov("phones", source_id, "structured_field", raw_phone, norm, conf * src_priority, now))
 
         # ---- Skills ----
         if extraction.skills_raw:
-            method = "api_field" if extraction.source_type == "github" else "structured_field"
             for raw_skill in extraction.skills_raw:
-                skill_name, skill_conf, is_known = normalize_skill(raw_skill)
+                skill_name, skill_conf, _ = normalize_skill(raw_skill)
                 if not skill_name:
                     continue
                 adjusted_conf = skill_conf * src_priority
@@ -127,7 +102,7 @@ def merge_extractions(
             norm_name, conf = normalize_name(extraction.full_name)
             if norm_name:
                 field_conf = conf * src_priority
-                _add_scalar(scalar_candidates, "full_name", norm_name, field_conf, source_id, "structured_field")
+                _add_scalar(scalar_candidates, "full_name", norm_name, field_conf, source_id)
                 provenance.append(_prov("full_name", source_id, "structured_field", extraction.full_name, norm_name, field_conf, now))
 
         # ---- Scalar: location ----
@@ -135,15 +110,19 @@ def merge_extractions(
             loc, conf = normalize_location(extraction.location_raw)
             if not loc.is_empty():
                 field_conf = conf * src_priority
-                _add_scalar(scalar_candidates, "location", loc, field_conf, source_id, "structured_field")
+                _add_scalar(scalar_candidates, "location", loc, field_conf, source_id)
                 provenance.append(_prov("location", source_id, "structured_field", extraction.location_raw, _loc_str(loc), field_conf, now))
 
         # ---- Scalar: headline ----
-        if extraction.headline:
-            hl = extraction.headline.strip()[:200]
+        if extraction.headline and (hl := extraction.headline.strip()[:200]):
             field_conf = 0.7 * src_priority
-            _add_scalar(scalar_candidates, "headline", hl, field_conf, source_id, "structured_field")
-            provenance.append(_prov("headline", source_id, "structured_field", hl, hl, field_conf, now))
+            _add_scalar(scalar_candidates, "headline", hl, field_conf, source_id)
+            provenance.append(_prov("headline", source_id, "structured_field", extraction.headline, hl, field_conf, now))
+
+        years = normalize_years_experience(extraction.years_experience)
+        if years is not None:
+            _add_scalar(scalar_candidates, "years_experience", years, src_priority, source_id)
+            provenance.append(_prov("years_experience", source_id, "structured_field", extraction.years_experience, years, src_priority, now))
 
         # ---- Experience ----
         for exp in extraction.experience:
@@ -161,26 +140,31 @@ def merge_extractions(
         for link_type, url_raw in extraction.links.items():
             if not url_raw:
                 continue
-            norm_url, url_conf = normalize_url(url_raw)
+            norm_url, _ = normalize_url(url_raw)
             if norm_url:
                 classified = classify_url(norm_url)
-                if classified == "linkedin" and not candidate.links.linkedin:
-                    candidate.links.linkedin = norm_url
-                elif classified == "github" and not candidate.links.github:
-                    candidate.links.github = norm_url
-                elif link_type == "portfolio" and not candidate.links.portfolio:
-                    candidate.links.portfolio = norm_url
-                elif norm_url not in candidate.links.other:
+                slot = classified if classified != "other" else link_type
+                if slot in ("linkedin", "github") and slot != classified:
+                    slot = "other"
+                if slot in ("linkedin", "github", "portfolio"):
+                    current = getattr(candidate.links, slot)
+                    if current is None:
+                        setattr(candidate.links, slot, norm_url)
+                        continue
+                    if current == norm_url:
+                        continue
+                if norm_url not in candidate.links.other:
                     candidate.links.other.append(norm_url)
 
     # --- Resolve scalar conflicts and assign winning values ---
     candidate.full_name = _resolve_scalar(scalar_candidates, "full_name", provenance)
     candidate.location = _resolve_scalar(scalar_candidates, "location", provenance)
     candidate.headline = _resolve_scalar(scalar_candidates, "headline", provenance)
+    candidate.years_experience = _resolve_scalar(scalar_candidates, "years_experience", provenance)
 
     # --- Assign multi-value fields ---
-    candidate.emails = sorted(all_emails.keys())
-    candidate.phones = sorted(all_phones.keys())
+    candidate.emails = sorted(all_emails)
+    candidate.phones = sorted(all_phones)
     candidate.skills = [
         Skill(
             name=name,
@@ -204,13 +188,9 @@ def merge_extractions(
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _source_priority(source_type: str) -> float:
-    return _SOURCE_PRIORITY.get(source_type, 0.5)
-
-
 def _prov(
     field: str, source: str, method: str,
-    raw: str, norm: Any, confidence: float, extracted_at: datetime,
+    raw: Any, norm: Any, confidence: float, extracted_at: datetime,
     conflict: bool = False, conflict_resolution: Optional[str] = None,
 ) -> ProvenanceEntry:
     return ProvenanceEntry(
@@ -228,11 +208,11 @@ def _prov(
 
 def _add_scalar(
     candidates: Dict[str, List], field: str,
-    value: Any, confidence: float, source_id: str, method: str,
+    value: Any, confidence: float, source_id: str,
 ) -> None:
     if field not in candidates:
         candidates[field] = []
-    candidates[field].append((value, confidence, source_id, method))
+    candidates[field].append((value, confidence, source_id))
 
 
 def _resolve_scalar(
@@ -248,14 +228,12 @@ def _resolve_scalar(
     if not options:
         return None
 
-    # Sort by confidence descending
-    options_sorted = sorted(options, key=lambda x: -x[1])
-    winner_value, winner_conf, winner_source, _ = options_sorted[0]
+    winner_value, _, winner_source = max(options, key=lambda option: option[1])
+    winner_normalized = _loc_str(winner_value) if isinstance(winner_value, Location) else winner_value
 
-    if len(options_sorted) > 1:
-        # Mark all non-winner provenance entries as conflicts
+    if len(options) > 1:
         for pentry in provenance:
-            if pentry.field == field and pentry.source != winner_source:
+            if pentry.field == field and pentry.normalized_value != winner_normalized:
                 pentry.conflict = True
                 pentry.conflict_resolution = f"source_priority:{winner_source}_wins"
                 logger.info(
@@ -272,20 +250,14 @@ def _parse_experience_entry(exp: dict, source_id: str) -> Optional[ExperienceEnt
     if not company and not title:
         return None
 
-    start_raw = exp.get("start")
-    end_raw = exp.get("end")
-    is_current = bool(exp.get("is_current", False))
-
-    start, _, _, _ = normalize_date_range(start_raw) if start_raw else (None, None, False, 0.0)
-    if start_raw and not start:
-        start, _, _ = normalize_date(start_raw)
-
-    end = None
-    if end_raw:
-        end, end_is_current, _ = normalize_date(end_raw)
-        if end_is_current:
-            is_current = True
-            end = None
+    start, end, is_current, _ = normalize_date_range(exp.get("start"))
+    is_current = is_current or exp.get("is_current") is True
+    explicit_end, end_is_current, end_confidence = normalize_date(exp.get("end"))
+    if end_confidence:
+        end = explicit_end
+        is_current = end_is_current
+    elif end is not None:
+        is_current = False
 
     return ExperienceEntry(
         company=company,
@@ -307,7 +279,7 @@ def _parse_education_entry(edu: dict, source_id: str) -> Optional[EducationEntry
     if end_year is not None:
         try:
             end_year = int(end_year)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             end_year = None
 
     return EducationEntry(
@@ -319,10 +291,10 @@ def _parse_education_entry(edu: dict, source_id: str) -> Optional[EducationEntry
     )
 
 
-def _dedup_key_experience(e: ExperienceEntry) -> str:
-    company = re.sub(r"\s+", "", (e.company or "").lower())
-    title = re.sub(r"\s+", "", (e.title or "").lower())
-    return f"{company}|{title}|{e.start or ''}"
+def _dedup_key_experience(e: ExperienceEntry) -> tuple[str, str, str | None]:
+    company = " ".join(e.company.casefold().split())
+    title = " ".join(e.title.casefold().split())
+    return company, title, e.start
 
 
 def _dedup_add_experience(
@@ -332,7 +304,7 @@ def _dedup_add_experience(
     for ex in existing:
         if _dedup_key_experience(ex) == key:
             # Corroboration — update source list
-            if new_entry.source not in ex.source:
+            if new_entry.source not in ex.source.split(","):
                 ex.source += f",{new_entry.source}"
             return existing
     existing.append(new_entry)
@@ -346,6 +318,8 @@ def _dedup_add_education(
         if (
             ex.institution.lower() == new_entry.institution.lower()
             and ex.end_year == new_entry.end_year
+            and (ex.degree or "").casefold() == (new_entry.degree or "").casefold()
+            and (ex.field_of_study or "").casefold() == (new_entry.field_of_study or "").casefold()
         ):
             return existing
     existing.append(new_entry)

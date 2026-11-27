@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 try:
@@ -120,7 +121,9 @@ def validate_output(
     Returns (is_valid, [error_messages]).
     Never raises — returns errors as a list.
     """
-    effective_schema = schema or _DEFAULT_OUTPUT_SCHEMA
+    if not isinstance(output, dict):
+        return False, ["[(root)] output must be an object"]
+    effective_schema = _DEFAULT_OUTPUT_SCHEMA if schema is None else schema
     if not _JSONSCHEMA_AVAILABLE:
         if schema is not None:
             logger.warning("jsonschema not installed — custom schema validation unavailable")
@@ -128,7 +131,7 @@ def validate_output(
         return len(messages) == 0, messages
 
     validator = jsonschema.Draft7Validator(effective_schema)
-    errors = sorted(validator.iter_errors(output), key=lambda e: list(e.path))
+    errors = sorted(validator.iter_errors(output), key=lambda e: tuple(map(str, e.path)))
 
     messages = []
     for error in errors:
@@ -177,7 +180,7 @@ def _fallback_validate_output(output: Dict[str, Any]) -> List[str]:
             for key in ("city", "region", "country"):
                 _check_optional_type(location, key, (str, type(None)), messages, f"location.{key}")
             country = location.get("country")
-            if country is not None and len(country) > 2:
+            if isinstance(country, str) and len(country) > 2:
                 messages.append("[location.country] must be ISO-3166 alpha-2")
 
     confidence = output.get("overall_confidence")
@@ -226,9 +229,9 @@ def _check_string_array(
 
 
 def _check_skill_array(output: Dict[str, Any], messages: List[str]) -> None:
-    skills = output.get("skills")
-    if skills is None:
+    if "skills" not in output:
         return
+    skills = output["skills"]
     if not isinstance(skills, list):
         messages.append("[skills] must be an array")
         return
@@ -239,17 +242,19 @@ def _check_skill_array(output: Dict[str, Any], messages: List[str]) -> None:
         if not isinstance(skill.get("name"), str) or not skill.get("name"):
             messages.append(f"[skills.{idx}.name] must be a non-empty string")
         confidence = skill.get("confidence")
-        if not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+        if type(confidence) not in (int, float) or not 0 <= confidence <= 1:
             messages.append(f"[skills.{idx}.confidence] must be between 0 and 1")
         sources = skill.get("sources")
-        if sources is not None and not all(isinstance(s, str) for s in sources):
+        if "sources" in skill and (
+            not isinstance(sources, list) or not all(isinstance(s, str) for s in sources)
+        ):
             messages.append(f"[skills.{idx}.sources] must contain strings")
 
 
 def _check_experience_array(output: Dict[str, Any], messages: List[str]) -> None:
-    experience = output.get("experience")
-    if experience is None:
+    if "experience" not in output:
         return
+    experience = output["experience"]
     if not isinstance(experience, list):
         messages.append("[experience] must be an array")
         return
@@ -261,12 +266,15 @@ def _check_experience_array(output: Dict[str, Any], messages: List[str]) -> None
             messages.append(f"[experience.{idx}.company] must be a string")
         if not isinstance(exp.get("title"), str):
             messages.append(f"[experience.{idx}.title] must be a string")
+        for key in ("start", "end", "summary"):
+            _check_optional_type(exp, key, (str, type(None)), messages, f"experience.{idx}.{key}")
+        _check_optional_type(exp, "is_current", (bool,), messages, f"experience.{idx}.is_current")
 
 
 def _check_education_array(output: Dict[str, Any], messages: List[str]) -> None:
-    education = output.get("education")
-    if education is None:
+    if "education" not in output:
         return
+    education = output["education"]
     if not isinstance(education, list):
         messages.append("[education] must be an array")
         return
@@ -277,14 +285,16 @@ def _check_education_array(output: Dict[str, Any], messages: List[str]) -> None:
         if not isinstance(edu.get("institution"), str):
             messages.append(f"[education.{idx}.institution] must be a string")
         end_year = edu.get("end_year")
-        if end_year is not None and not isinstance(end_year, int):
+        if end_year is not None and type(end_year) is not int:
             messages.append(f"[education.{idx}.end_year] must be an integer or null")
+        for key in ("degree", "field"):
+            _check_optional_type(edu, key, (str, type(None)), messages, f"education.{idx}.{key}")
 
 
 def _check_provenance_array(output: Dict[str, Any], messages: List[str]) -> None:
-    provenance = output.get("provenance")
-    if provenance is None:
+    if "provenance" not in output:
         return
+    provenance = output["provenance"]
     if not isinstance(provenance, list):
         messages.append("[provenance] must be an array")
         return
@@ -305,29 +315,36 @@ def semantic_validate(output: Dict[str, Any]) -> List[str]:
     warnings = []
 
     # Experience date order check
-    for exp in output.get("experience", []):
+    for exp in _array(output, "experience"):
+        if not isinstance(exp, dict):
+            continue
         start = exp.get("start")
         end = exp.get("end")
-        if start and end and start > end:
+        if isinstance(start, str) and isinstance(end, str) and start[:len(end)] > end[:len(start)]:
             warnings.append(
                 f"Invalid date range for {exp.get('company')}: start={start} > end={end}"
             )
 
     # Education future year check
-    import datetime
-    current_year = datetime.datetime.utcnow().year
-    for edu in output.get("education", []):
+    current_year = datetime.now(timezone.utc).year
+    for edu in _array(output, "education"):
+        if not isinstance(edu, dict):
+            continue
         end_year = edu.get("end_year")
-        if end_year and end_year > current_year + 10:
+        if type(end_year) is int and end_year > current_year + 10:
             warnings.append(
                 f"Suspicious future education year {end_year} at {edu.get('institution')}"
             )
 
     # Phone format check (belt-and-suspenders over schema)
-    import re
     e164_re = re.compile(r"^\+[1-9]\d{6,14}$")
-    for phone in output.get("phones", []):
-        if not e164_re.match(phone):
+    for phone in _array(output, "phones"):
+        if isinstance(phone, str) and not e164_re.fullmatch(phone):
             warnings.append(f"Phone not in E.164 format: {phone}")
 
     return warnings
+
+
+def _array(output: Dict[str, Any], field: str) -> list:
+    value = output.get(field)
+    return value if isinstance(value, list) else []

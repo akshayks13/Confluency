@@ -10,11 +10,13 @@ Transform spec format: "name:arg1:arg2" (colon-separated)
 from __future__ import annotations
 
 import re
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict
 
 from transformer.models.canonical import ConfigValidationError
 
 _REGISTRY: Dict[str, Callable] = {}
+_NUMBER = r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)"
+_RANGE = re.compile(rf"\[\s*({_NUMBER})\s*,\s*({_NUMBER})?\s*\]\s*=\s*(.+)")
 
 
 def register(name: str):
@@ -23,6 +25,10 @@ def register(name: str):
         _REGISTRY[name] = fn
         return fn
     return decorator
+
+
+def is_registered(transform_spec: str) -> bool:
+    return transform_spec.split(":", 1)[0].strip() in _REGISTRY
 
 
 def apply_transform(transform_spec: str, value: Any) -> Any:
@@ -92,10 +98,11 @@ def truncate(value: Any, args: str) -> Any:
     Truncate a string to N characters.
     transform: "truncate:100"
     """
+    if value is None:
+        return None
     try:
         n = int(args.strip())
-        s = str(value) if value is not None else ""
-        return s[:n]
+        return str(value)[:n]
     except (ValueError, TypeError):
         return value
 
@@ -113,10 +120,14 @@ def join(value: Any, args: str) -> Any:
 
 
 @register("first")
-def first(value: Any, _args: str) -> Any:
-    """Return the first element of a list, or None."""
+def first(value: Any, args: str) -> Any:
+    """Return the first element of a list or one field from that element."""
     if isinstance(value, list):
-        return value[0] if value else None
+        item = value[0] if value else None
+        field = args.strip()
+        if field:
+            return item.get(field) if isinstance(item, dict) else None
+        return item
     return value
 
 
@@ -145,15 +156,13 @@ def map_range(value: Any, args: str) -> Any:
     except (ValueError, TypeError):
         return value
 
-    # Parse specs: "[0,2]=Junior"
-    for spec in args.split(","):
-        spec = spec.strip()
-        m = re.match(r"\[(\d+),(\d*)\]=(.+)", spec)
-        if m:
-            lo = float(m.group(1))
-            hi = float(m.group(2)) if m.group(2) else float("inf")
-            label = m.group(3).strip()
-            if lo <= num < hi:
-                return label
+    # Separator commas precede another range, while bound commas are inside brackets.
+    for spec in re.split(r",\s*(?=\[)", args):
+        match = _RANGE.fullmatch(spec.strip())
+        if match is None:
+            raise ConfigValidationError(f"Invalid range rule: {spec!r}")
+        low, high, label = match.groups()
+        if float(low) <= num < (float(high) if high else float("inf")):
+            return label.strip()
 
     return str(value)

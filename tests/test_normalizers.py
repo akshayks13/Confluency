@@ -60,6 +60,10 @@ class TestNameNormalizer:
 # ---------------------------------------------------------------------------
 
 class TestEmailNormalizer:
+    def test_rejects_multiple_at_signs_and_internal_whitespace(self):
+        assert normalize_email("first@second@example.com")[0] is None
+        assert normalize_email("first last@example.com")[0] is None
+
     def test_lowercase(self):
         email, conf = normalize_email("John.Doe@Gmail.COM")
         assert email == "john.doe@gmail.com"
@@ -137,6 +141,10 @@ class TestPhoneNormalizer:
 # ---------------------------------------------------------------------------
 
 class TestDateNormalizer:
+    def test_validates_iso_day_before_returning_month(self):
+        assert normalize_date("2024-02-29")[0] == "2024-02"
+        assert normalize_date("2025-02-29")[0] is None
+
     def test_month_year(self):
         date, is_current, conf = normalize_date("January 2020")
         assert date == "2020-01"
@@ -273,6 +281,9 @@ class TestSkillsNormalizer:
 # ---------------------------------------------------------------------------
 
 class TestURLNormalizer:
+    def test_platform_name_in_path_does_not_set_platform(self):
+        assert classify_url("https://example.com/github.com/alice") == "other"
+
     def test_add_https(self):
         url, conf = normalize_url("github.com/user")
         assert url.startswith("https://")

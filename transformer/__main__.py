@@ -1,5 +1,7 @@
-"""Allow running as: python -m transformer.cli"""
-from transformer.cli import main
+"""Run the CLI with python -m transformer."""
 import sys
 
-sys.exit(main())
+from transformer.cli import main
+
+if __name__ == "__main__":
+    sys.exit(main())

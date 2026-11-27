@@ -1,8 +1,9 @@
 """
 test_merge.py — Tests for identity resolution and merge engine.
 """
+from datetime import datetime, timezone
+
 import pytest
-from datetime import datetime
 
 from transformer.models.canonical import RawExtraction
 from transformer.merge.identity import resolve_identity
@@ -18,13 +19,14 @@ def make_extraction(
     skills_raw=None,
     location_raw: str = None,
     experience=None,
-    base_confidence: float = 0.85,
+    base_confidence: float | None = None,
 ) -> RawExtraction:
+    default_confidence = {"csv": 0.85, "ats_json": 0.88, "github": 0.75}
     return RawExtraction(
         source_id=source_id,
         source_type=source_type,
-        extracted_at=datetime.utcnow(),
-        base_confidence=base_confidence,
+        extracted_at=datetime.now(timezone.utc),
+        base_confidence=base_confidence if base_confidence is not None else default_confidence[source_type],
         full_name=full_name,
         emails=emails or [],
         phones=phones or [],

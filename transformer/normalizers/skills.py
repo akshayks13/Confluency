@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 _TAXONOMY_PATH = Path(__file__).parent.parent.parent / "resources" / "skills_taxonomy.json"
-_SPLIT_RE = re.compile(r"[,;|•·/]|\band\b", re.IGNORECASE)
 _CLEAN_RE = re.compile(r"[^\w\s\.\+\#\-]")
 
 
@@ -29,6 +28,7 @@ def _load_taxonomy() -> Dict[str, str]:
 
 
 _TAXONOMY: Dict[str, str] = _load_taxonomy()
+_ALIASES_BY_LENGTH = sorted(_TAXONOMY, key=len, reverse=True)
 
 
 def normalize_skill(raw: Optional[str]) -> Tuple[str, float, bool]:
@@ -37,7 +37,7 @@ def normalize_skill(raw: Optional[str]) -> Tuple[str, float, bool]:
     - confidence: 1.0 if in taxonomy, 0.7 if not (preserved as-is)
     - is_known: True if found in taxonomy
     """
-    if not raw or not raw.strip():
+    if not isinstance(raw, str) or not raw.strip():
         return "", 0.0, False
 
     cleaned = _CLEAN_RE.sub("", raw.strip())
@@ -51,9 +51,9 @@ def normalize_skill(raw: Optional[str]) -> Tuple[str, float, bool]:
         return _TAXONOMY[lookup], 1.0, True
 
     # Try partial match (e.g. "Python 3.x" → lookup "python")
-    for alias, canonical in _TAXONOMY.items():
+    for alias in _ALIASES_BY_LENGTH:
         if lookup.startswith(alias + " ") or lookup.startswith(alias + "."):
-            return canonical, 0.9, True
+            return _TAXONOMY[alias], 0.9, True
 
     # Unknown skill — preserve as-is with title casing
     return cleaned.title(), 0.7, False
@@ -82,7 +82,7 @@ def extract_skills_from_text(text: str) -> List[str]:
     """
     found = []
     text_lower = text.lower()
-    for alias in sorted(_TAXONOMY.keys(), key=len, reverse=True):
+    for alias in _ALIASES_BY_LENGTH:
         # Word-boundary match
         pattern = re.compile(
             r"(?<![a-zA-Z0-9\-])" + re.escape(alias) + r"(?![a-zA-Z0-9\-])"

@@ -11,7 +11,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import logging
 import sys
 from pathlib import Path
@@ -102,9 +101,9 @@ Examples:
     )
     output_group.add_argument(
         "--pretty",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
         default=True,
-        help="Pretty-print JSON output (default: True)",
+        help="Pretty-print JSON output (use --no-pretty for compact JSON)",
     )
     output_group.add_argument(
         "--summary",
@@ -144,7 +143,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_arg_parser()
     args = parser.parse_args(argv)
 
-    setup_logging(args.log_level, getattr(args, "log_file", None))
+    try:
+        setup_logging(args.log_level, args.log_file)
+    except OSError as exc:
+        print(f"Error opening log file: {exc}", file=sys.stderr)
+        return 1
 
     # --- Build adapters ---
     adapters: List[SourceAdapter] = []
@@ -190,11 +193,15 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     # --- Output ---
     indent = 2 if args.pretty else None
-    output_json = json.dumps(result.to_dict(), indent=indent, default=str)
+    output_json = result.to_json(indent=indent)
 
     if args.output:
         out_path = Path(args.output)
-        out_path.write_text(output_json, encoding="utf-8")
+        try:
+            out_path.write_text(output_json, encoding="utf-8")
+        except OSError as exc:
+            print(f"Error writing output: {exc}", file=sys.stderr)
+            return 1
         print(f"Output written to: {out_path}", file=sys.stderr)
     else:
         print(output_json)
@@ -203,8 +210,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.summary:
         _print_summary(result)
 
-    # Exit code: 1 if any candidates completely failed
-    return 1 if result.candidates_failed > 0 else 0
+    return int(bool(result.source_errors or result.candidates_failed or result.validation_errors))
 
 
 def _print_summary(result) -> None:
@@ -214,6 +220,7 @@ def _print_summary(result) -> None:
     print(f"  Run ID          : {result.run_id}", file=sys.stderr)
     print(f"  Run At          : {result.run_at}", file=sys.stderr)
     print(f"  Sources         : {result.sources_attempted}", file=sys.stderr)
+    print(f"  Source Errors   : {len(result.source_errors)}", file=sys.stderr)
     print(f"  Candidates      : {result.candidates_total}", file=sys.stderr)
     print(f"  Failed          : {result.candidates_failed}", file=sys.stderr)
     print(f"  Schema Errors   : {len(result.validation_errors)}", file=sys.stderr)
@@ -222,12 +229,15 @@ def _print_summary(result) -> None:
     if result.candidates:
         print("\n  Candidate Scores:", file=sys.stderr)
         for c in result.candidates:
-            cid = c.get("candidate_id", "?")[:12]
-            name = c.get("full_name", "(no name)")
-            conf = c.get("overall_confidence", 0.0)
-            emails = ", ".join(c.get("emails", []) or []) or "(no email)"
+            cid = str(c.get("candidate_id") or "?")[:12]
+            name = c.get("full_name") or c.get("candidate_name") or "(no name)"
+            conf = c.get("overall_confidence")
+            conf = conf if type(conf) in (float, int) and 0 <= conf <= 1 else 0.0
+            addresses = c.get("emails")
+            emails = ", ".join(email for email in addresses if isinstance(email, str)) if isinstance(addresses, list) else ""
+            emails = emails or c.get("primary_email") or "(no email)"
             bar = "█" * int(conf * 20) + "░" * (20 - int(conf * 20))
-            print(f"    {cid}  {name:<25} [{bar}] {conf:.3f}  {emails}", file=sys.stderr)
+            print(f"    {cid}  {str(name):<25} [{bar}] {conf:.3f}  {emails}", file=sys.stderr)
 
     print("=" * 60 + "\n", file=sys.stderr)
 

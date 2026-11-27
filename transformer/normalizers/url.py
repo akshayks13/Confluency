@@ -1,99 +1,68 @@
-"""
-url.py — URL normalization.
-
-Rules:
-  - Add https:// if scheme is missing.
-  - Force https:// over http://.
-  - Lowercase domain and scheme.
-  - Remove trailing slash.
-  - Normalize www. prefix removal for known platforms.
-  - Validate it looks like a URL before returning.
-"""
+"""Normalize web URLs and recognize profile hosts."""
 from __future__ import annotations
 
 import re
-from typing import Optional, Tuple
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import urlsplit, urlunsplit
+
+_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
+_GITHUB_USERNAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*", re.IGNORECASE)
+_GITHUB_RESERVED = {"orgs", "teams", "marketplace", "features", "pricing"}
 
 
-_SCHEME_RE = re.compile(r"^https?://", re.IGNORECASE)
-_DOMAIN_RE = re.compile(
-    r"^(https?://)?(www\.)?([\w\-]+\.[\w\.\-]+)", re.IGNORECASE
-)
-
-_PLATFORM_DOMAINS = {
-    "github.com",
-    "linkedin.com",
-    "twitter.com",
-    "x.com",
-    "medium.com",
-    "stackoverflow.com",
-    "kaggle.com",
-    "gitlab.com",
-    "bitbucket.org",
-}
-
-
-def normalize_url(raw: Optional[str]) -> Tuple[Optional[str], float]:
-    """
-    Returns (normalized_url, confidence).
-    Returns None if the input doesn't look like a URL.
-    """
-    if not raw or not raw.strip():
+def normalize_url(raw: str | None) -> tuple[str | None, float]:
+    """Return an HTTPS URL with a normalized host and no trailing path slash."""
+    if not isinstance(raw, str):
         return None, 0.0
-
     url = raw.strip()
+    if not url or any(char.isspace() for char in url):
+        return None, 0.0
 
-    # Add scheme if missing
-    if not _SCHEME_RE.match(url):
-        url = "https://" + url
-    else:
-        # Force HTTPS
-        url = re.sub(r"^http://", "https://", url, flags=re.IGNORECASE)
-
-    # Parse and rebuild
     try:
-        parsed = urlparse(url)
-    except Exception:
+        parsed = urlsplit(url if _SCHEME.match(url) else f"https://{url.removeprefix('//')}")
+        port = parsed.port
+        host = parsed.hostname
+    except ValueError:
         return None, 0.0
 
-    if not parsed.netloc:
+    if parsed.scheme not in ("http", "https") or not host or parsed.username is not None:
+        return None, 0.0
+    # Only accept complete host names, IPv4 addresses, or parsed IPv6 literals.
+    if "." not in host and ":" not in host and host != "localhost":
+        return None, 0.0
+    if not re.fullmatch(r"[a-z0-9.\-:\u0080-\U0010ffff]+", host):
         return None, 0.0
 
-    # Lowercase scheme and netloc
-    normalized = urlunparse((
-        parsed.scheme.lower(),
-        parsed.netloc.lower(),
-        parsed.path.rstrip("/") or "",
-        parsed.params,
-        parsed.query,
-        parsed.fragment,
-    ))
-
-    confidence = 1.0
-    return normalized, confidence
+    authority = f"[{host}]" if ":" in host else host
+    if port is not None:
+        authority += f":{port}"
+    return urlunsplit(("https", authority, parsed.path.rstrip("/"), parsed.query, parsed.fragment)), 1.0
 
 
-def classify_url(url: Optional[str]) -> str:
-    """
-    Classify a URL into: "linkedin" | "github" | "portfolio" | "other".
-    """
+def classify_url(url: str | None) -> str:
+    """Classify by the parsed hostname."""
     if not url:
         return "other"
-    lower = url.lower()
-    if "linkedin.com" in lower:
-        return "linkedin"
-    if "github.com" in lower:
+    try:
+        host = (urlsplit(url).hostname or "").rstrip(".")
+    except ValueError:
+        return "other"
+    if host in ("github.com", "www.github.com"):
         return "github"
+    if host == "linkedin.com" or host.endswith(".linkedin.com"):
+        return "linkedin"
     return "other"
 
 
-def extract_github_username(url: str) -> Optional[str]:
-    """Extract username from a GitHub profile URL."""
-    m = re.match(r"https?://(?:www\.)?github\.com/([a-zA-Z0-9\-]+)/?", url)
-    if m:
-        username = m.group(1)
-        # Reject org/repo paths and special paths
-        if username not in ("orgs", "teams", "marketplace", "features", "pricing"):
-            return username
-    return None
+def extract_github_username(url: str) -> str | None:
+    """Extract one account name from an HTTP(S) GitHub profile URL."""
+    try:
+        parsed = urlsplit(url)
+        invalid = parsed.port is not None or parsed.username is not None
+    except ValueError:
+        return None
+    if invalid or parsed.scheme not in ("http", "https") or classify_url(url) != "github":
+        return None
+    username = parsed.path.removeprefix("/").removesuffix("/")
+    if len(username) > 39 or not _GITHUB_USERNAME.fullmatch(username):
+        return None
+    return username if username.lower() not in _GITHUB_RESERVED else None

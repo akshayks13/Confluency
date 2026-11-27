@@ -13,7 +13,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 
@@ -24,7 +24,8 @@ except ImportError:
     _CHARDET_AVAILABLE = False
 
 from transformer.adapters.base import SourceAdapter
-from transformer.models.canonical import RawExtraction, SourceUnavailableWarning
+from transformer.models.canonical import RawExtraction
+from transformer.normalizers.date_norm import normalize_years_experience
 from transformer.normalizers.email import normalize_email
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,7 @@ _HEADER_ALIASES = {
     "github": ["github", "github_url", "github url"],
     "skills": ["skills", "skill_set", "technologies", "tech_stack"],
     "headline": ["headline", "summary", "bio", "about"],
+    "years_experience": ["years_experience", "years_of_experience", "years experience", "years of experience"],
 }
 
 
@@ -53,45 +55,50 @@ class CSVAdapter(SourceAdapter):
         self.source_id = f"csv:{self.file_path.name}"
 
     def extract(self) -> List[RawExtraction]:
-        if not self.file_path.exists():
-            self._warn("File not found", file=str(self.file_path))
-            return []
+        self.failure = None
+        try:
+            raw_bytes = self.file_path.read_bytes()
+        except OSError as exc:
+            return self._fail("Could not read CSV", file=self.file_path, error=exc)
 
-        raw_bytes = self.file_path.read_bytes()
         if not raw_bytes.strip():
             self._warn("Empty file", file=str(self.file_path))
             return []
 
         encoding = self._detect_encoding(raw_bytes)
         try:
-            text = raw_bytes.decode(encoding, errors="replace")
-        except Exception as e:
-            self._warn("Decode failed", file=str(self.file_path), error=str(e))
-            return []
+            text = raw_bytes.decode(encoding)
+        except (LookupError, UnicodeError) as exc:
+            return self._fail("CSV decoding failed", file=self.file_path, error=exc)
 
-        return self._parse_csv(text)
+        return self._parse_csv(text.lstrip("\ufeff"))
 
     def _parse_csv(self, text: str) -> List[RawExtraction]:
         results = []
         try:
-            reader = csv.DictReader(io.StringIO(text))
+            reader = csv.DictReader(io.StringIO(text, newline=""), strict=True)
             if reader.fieldnames is None:
                 self._warn("No headers found")
                 return []
 
             col_map = self._build_column_map(list(reader.fieldnames))
+            if "full_name" not in col_map and "email" not in col_map:
+                return self._fail("CSV needs a name or email column", file=self.file_path)
             self._info(
                 "Parsed headers",
                 mapped_columns=str(list(col_map.keys())),
             )
 
             for row_num, row in enumerate(reader, start=2):
+                if None in row:  # Extra columns indicate a shifted or malformed row.
+                    self._warn("Skipping CSV row with extra columns", row=row_num)
+                    continue
                 extraction = self._parse_row(row, col_map, row_num)
                 if extraction:
                     results.append(extraction)
 
-        except csv.Error as e:
-            self._warn("CSV parse error", error=str(e))
+        except csv.Error as exc:
+            self._fail("CSV parse error", error=exc)
 
         self._info("Extraction complete", candidates_found=len(results))
         return results
@@ -103,11 +110,12 @@ class CSVAdapter(SourceAdapter):
             csv_col = col_map.get(canonical)
             if csv_col is None:
                 return None
-            val = row.get(csv_col, "").strip()
+            val = (row.get(csv_col) or "").strip()
             return val if val else None
 
         name = get("full_name")
         email = get("email")
+        phone = get("phone")
 
         normalized_email, _ = normalize_email(email)
 
@@ -151,17 +159,19 @@ class CSVAdapter(SourceAdapter):
         return RawExtraction(
             source_id=self.source_id,
             source_type=self.source_type,
-            extracted_at=datetime.utcnow(),
+            extracted_at=datetime.now(timezone.utc),
             base_confidence=self.BASE_CONFIDENCE,
             full_name=name,
             emails=[email] if email else [],
-            phones=[get("phone")] if get("phone") else [],
+            phones=[phone] if phone else [],
             location_raw=get("location"),
             headline=get("headline"),
+            years_experience=normalize_years_experience(get("years_experience")),
             skills_raw=skills_raw,
             experience=experience,
             links=links,
             warnings=warnings,
+            record_key=f"{self.file_path.absolute()}:{row_num}",
         )
 
     def _build_column_map(self, headers: List[str]) -> dict:
@@ -176,6 +186,13 @@ class CSVAdapter(SourceAdapter):
         return col_map
 
     def _detect_encoding(self, raw_bytes: bytes) -> str:
+        # Prefer UTF-8 when the bytes are valid, even when chardet is absent.
+        try:
+            raw_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            pass
+        else:
+            return "utf-8-sig"
         if _CHARDET_AVAILABLE:
             detected = chardet.detect(raw_bytes)
             enc = detected.get("encoding") or "utf-8"

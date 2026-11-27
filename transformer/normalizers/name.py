@@ -26,7 +26,7 @@ def normalize_name(raw: Optional[str]) -> Tuple[Optional[str], float]:
     Returns (normalized_name, confidence).
     confidence reflects how much transformation was applied.
     """
-    if not raw or not raw.strip():
+    if not isinstance(raw, str) or not raw.strip():
         return None, 0.0
 
     name = raw.strip()
@@ -64,9 +64,10 @@ def _smart_title_case(name: str) -> str:
                 part.lower() if part.lower() in _LOWERCASE_PARTICLES else _capitalize(part)
                 for part in word.split("-")
             ))
-        elif "'" in word:
+        elif "'" in word or "’" in word:
             # O'Brien, D'Angelo
-            result.append("'".join(_capitalize(p) for p in word.split("'")))
+            apostrophe = "’" if "’" in word else "'"
+            result.append(apostrophe.join(_capitalize(p) for p in word.split(apostrophe)))
         elif word.lower() in _LOWERCASE_PARTICLES and i > 0:
             result.append(word.lower())
         else:

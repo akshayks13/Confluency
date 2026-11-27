@@ -4,15 +4,13 @@ confidence.py — Formula-based confidence scoring engine.
 Overall candidate confidence is a weighted average of field-level confidences.
 A hard cap applies when critical fields (email, name) are missing.
 
-Formula:
-  field_confidence  = base_source_conf × extraction_method_mult × completeness × consistency_bonus
-  overall_confidence = weighted_avg(field_confidences, FIELD_WEIGHTS)
-  if missing email OR name → overall_confidence = min(overall_confidence, 0.5)
+Take the best confidence for each supported value and increase it when
+independent sources agree. Conflicting alternatives do not score as support.
 """
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from collections import defaultdict
 
 from transformer.models.canonical import CanonicalCandidate, ProvenanceEntry
 
@@ -29,16 +27,7 @@ _FIELD_WEIGHTS = {
     "headline": 0.05,
 }
 
-# Extraction method multipliers
-_METHOD_MULT = {
-    "structured_field": 1.00,
-    "api_field": 0.95,
-    "regex": 0.90,
-    "nlp_ner": 0.80,
-    "inferred": 0.60,
-}
-
-# Consistency bonus: field appears in 2+ sources
+# Consistency bonus: the same value appears in at least two sources.
 _CONSISTENCY_BONUS = 1.05
 
 
@@ -50,32 +39,19 @@ def score_candidate(candidate: CanonicalCandidate) -> float:
     field_scores = {}
 
     # Email
-    email_entries = candidate.provenance_for_field("emails")
-    if candidate.emails:
-        field_scores["emails"] = _avg_conf(email_entries, _consistency_bonus(email_entries))
-    else:
-        field_scores["emails"] = 0.0
+    field_scores["emails"] = _score_values(candidate.provenance_for_field("emails")) if candidate.emails else 0.0
 
     # Name
-    name_entries = candidate.provenance_for_field("full_name")
-    if candidate.full_name:
-        field_scores["full_name"] = _avg_conf(name_entries, _consistency_bonus(name_entries))
-    else:
-        field_scores["full_name"] = 0.0
+    field_scores["full_name"] = _score_values(candidate.provenance_for_field("full_name")) if candidate.full_name else 0.0
 
     # Phones
-    phone_entries = candidate.provenance_for_field("phones")
-    if candidate.phones:
-        field_scores["phones"] = _avg_conf(phone_entries, _consistency_bonus(phone_entries))
-    else:
-        field_scores["phones"] = 0.0
+    field_scores["phones"] = _score_values(candidate.provenance_for_field("phones")) if candidate.phones else 0.0
 
     # Skills
     if candidate.skills:
-        avg_skill_conf = sum(s.confidence for s in candidate.skills) / len(candidate.skills)
-        field_scores["skills"] = min(avg_skill_conf * _consistency_bonus(
-            [s for s in candidate.skills if len(s.sources) > 1]
-        ), 1.0)
+        field_scores["skills"] = sum(
+            _with_bonus(skill.confidence, len(set(skill.sources))) for skill in candidate.skills
+        ) / len(candidate.skills)
     else:
         field_scores["skills"] = 0.0
 
@@ -88,14 +64,14 @@ def score_candidate(candidate: CanonicalCandidate) -> float:
     # Location
     loc_entries = candidate.provenance_for_field("location")
     if candidate.location and not candidate.location.is_empty():
-        field_scores["location"] = _avg_conf(loc_entries, 1.0)
+        field_scores["location"] = _score_values(loc_entries)
     else:
         field_scores["location"] = 0.0
 
     # Headline
     hl_entries = candidate.provenance_for_field("headline")
     if candidate.headline:
-        field_scores["headline"] = _avg_conf(hl_entries, 1.0)
+        field_scores["headline"] = _score_values(hl_entries)
     else:
         field_scores["headline"] = 0.0
 
@@ -140,17 +116,17 @@ def score_candidate(candidate: CanonicalCandidate) -> float:
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _avg_conf(entries: list, bonus: float = 1.0) -> float:
-    if not entries:
+def _score_values(entries: list[ProvenanceEntry]) -> float:
+    by_value: dict[str, dict[str, float]] = defaultdict(dict)
+    for entry in entries:
+        if not entry.conflict:
+            sources = by_value[str(entry.normalized_value)]
+            sources[entry.source] = max(sources.get(entry.source, 0.0), entry.confidence)
+    if not by_value:
         return 0.0
-    avg = sum(e.confidence if hasattr(e, 'confidence') else 0.0 for e in entries) / len(entries)
-    return min(avg * bonus, 1.0)
+    return sum(_with_bonus(max(sources.values()), len(sources))
+               for sources in by_value.values()) / len(by_value)
 
 
-def _consistency_bonus(entries: list) -> float:
-    """Return CONSISTENCY_BONUS if entries from 2+ distinct sources, else 1.0."""
-    sources = set(
-        e.source if hasattr(e, 'source') else ""
-        for e in entries
-    )
-    return _CONSISTENCY_BONUS if len(sources) >= 2 else 1.0
+def _with_bonus(confidence: float, source_count: int) -> float:
+    return min(confidence * _CONSISTENCY_BONUS, 1.0) if source_count > 1 else confidence

@@ -4,8 +4,8 @@ location.py — Location normalization to {city, region, country: ISO-3166-1 alp
 Strategy:
   - Regex-based city/state/country extraction.
   - pycountry for country code normalization.
-  - Special handling for "Remote" → is_remote flag.
-  - Never invent a city/country from a partial string.
+  - For "Remote" alone, preserve the raw text without geographic fields.
+  - Use exact country names and codes.
 """
 from __future__ import annotations
 
@@ -61,19 +61,19 @@ def normalize_location(raw: Optional[str]) -> Tuple[Location, float]:
     Returns (Location, confidence).
     Location.raw always contains the original string.
     """
-    if not raw or not raw.strip():
+    if not isinstance(raw, str) or not raw.strip():
         return Location(raw=""), 0.0
 
     raw_stripped = raw.strip()
     loc = Location(raw=raw_stripped)
 
     # Remote check
-    if _REMOTE_RE.search(raw_stripped):
+    if _REMOTE_RE.fullmatch(raw_stripped):
         # Don't fill city/region/country for "Remote"
         return loc, 0.7   # We know it's remote but can't ISO-code it
 
     # Split on comma — handles "City, ST", "City, State", "City, Country"
-    parts = [p.strip() for p in raw_stripped.split(",")]
+    parts = [p.strip() for p in raw_stripped.split(",") if p.strip()]
 
     if len(parts) == 1:
         # Could be just a country or just a city — ambiguous
@@ -81,9 +81,12 @@ def normalize_location(raw: Optional[str]) -> Tuple[Location, float]:
         if resolved_country:
             loc.country = resolved_country
             return loc, 0.8
-        else:
-            loc.city = _title(parts[0])
-            return loc, 0.5   # Assumed it's a city — low confidence
+        city, separator, region = parts[0].rpartition(" ")
+        if separator and region in _US_STATES.values():
+            loc.city, loc.region, loc.country = _title(city), region, "US"
+            return loc, 0.85
+        loc.city = _title(parts[0])
+        return loc, 0.5
 
     elif len(parts) == 2:
         loc.city = _title(parts[0])
@@ -105,12 +108,12 @@ def normalize_location(raw: Optional[str]) -> Tuple[Location, float]:
     elif len(parts) >= 3:
         # "City, State/Region, Country"
         loc.city = _title(parts[0])
-        state = _resolve_us_state(parts[1])
+        country = _resolve_country(parts[-1])
+        state = _resolve_us_state(parts[1]) if country in (None, "US") else None
         if state:
             loc.region = state
         else:
-            loc.region = _title(parts[1])
-        country = _resolve_country(parts[-1])
+            loc.region = parts[1] if parts[1].isupper() else _title(parts[1])
         if country:
             loc.country = country
         return loc, 0.90
@@ -138,23 +141,10 @@ def _resolve_country(text: str) -> Optional[str]:
     if not _PYCOUNTRY_AVAILABLE:
         return None
 
-    # Try exact alpha-2 match
     try:
-        c = pycountry.countries.get(alpha_2=text.strip().upper())
-        if c:
-            return c.alpha_2
-    except (KeyError, AttributeError):
-        pass
-
-    # Try name search
-    try:
-        results = pycountry.countries.search_fuzzy(text.strip())
-        if results:
-            return results[0].alpha_2
+        return pycountry.countries.lookup(text.strip()).alpha_2
     except LookupError:
-        pass
-
-    return None
+        return None
 
 
 def _title(s: str) -> str:

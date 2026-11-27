@@ -2,7 +2,6 @@
 phone.py — Phone normalization to E.164 format.
 
 Uses Google's libphonenumber (via the `phonenumbers` Python package).
-This is the only correct way to handle phone normalization globally.
 
 Rules:
   - Output format: +[country_code][number] (E.164), e.g. "+16505551234"
@@ -38,7 +37,7 @@ def normalize_phone(
     Returns (e164_phone, confidence).
     confidence is lower when we had to assume a region.
     """
-    if not raw or not raw.strip():
+    if not isinstance(raw, str) or not raw.strip():
         return None, 0.0
 
     phone = raw.strip()
@@ -47,7 +46,12 @@ def normalize_phone(
     phone = _EXTENSION_RE.sub("", phone).strip()
 
     # Quick sanity: need at least 7 digits
-    if len(_DIGIT_RE.findall(phone)) < 7:
+    if len(_DIGIT_RE.findall(phone)) < 7 or _PHONE_CHARS_RE.search(phone):
+        return None, 0.0
+
+    if phone.startswith("00"):
+        phone = "+" + phone[2:]
+    if "+" in phone[1:]:
         return None, 0.0
 
     if not _PHONENUMBERS_AVAILABLE:
@@ -58,10 +62,10 @@ def normalize_phone(
         if not 7 <= len(digits) <= 15:
             return None, 0.0
 
-        if phone.startswith("+"):
+        if phone.startswith("+") and digits[0] != "0":
             return f"+{digits}", 0.6
-        if phone.startswith("00") and len(digits) > 2:
-            return f"+{digits[2:]}", 0.6
+        if phone.startswith("+"):
+            return None, 0.0
         if default_region.upper() == "US" and len(digits) == 10:
             return f"+1{digits}", 0.5
         if default_region.upper() == "US" and len(digits) == 11 and digits.startswith("1"):
@@ -69,7 +73,6 @@ def normalize_phone(
         return None, 0.0
 
     # Try to parse with the phonenumbers library
-    assumed_region = False
     try:
         parsed = phonenumbers.parse(phone, default_region)
     except NumberParseException:
@@ -79,8 +82,7 @@ def normalize_phone(
         return None, 0.0
 
     # Detect if we assumed the region (no leading +/country code in raw input)
-    if not phone.strip().startswith("+") and not phone.strip().startswith("00"):
-        assumed_region = True
+    assumed_region = not phone.startswith("+")
 
     e164 = phonenumbers.format_number(parsed, PhoneNumberFormat.E164)
     confidence = 0.85 if assumed_region else 1.0

@@ -11,7 +11,20 @@ Rules:
 from __future__ import annotations
 
 import re
+from datetime import date
+from math import isfinite
 from typing import Optional, Tuple
+
+
+def normalize_years_experience(value: object) -> float | None:
+    """Accept explicit finite, nonnegative years from structured sources."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        years = float(value)
+    except (ValueError, OverflowError):
+        return None
+    return years if isfinite(years) and years >= 0 else None
 
 
 _MONTH_MAP = {
@@ -53,7 +66,7 @@ def normalize_date(raw: Optional[str]) -> Tuple[Optional[str], bool, float]:
     - is_current: True if raw indicated "Present"/"Current"/etc.
     - confidence: [0.0, 1.0]
     """
-    if not raw:
+    if not isinstance(raw, str) or not raw.strip():
         return None, False, 0.0
 
     text = raw.strip().lower()
@@ -61,6 +74,13 @@ def normalize_date(raw: Optional[str]) -> Tuple[Optional[str], bool, float]:
     # Check for "current" terms
     if text in _CURRENT_TERMS:
         return None, True, 1.0
+
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        try:
+            parsed = date.fromisoformat(text)
+        except ValueError:
+            return None, False, 0.0
+        return parsed.isoformat()[:7], False, 1.0
 
     # Try each pattern
     for pattern, kind in _PATTERNS:
@@ -119,13 +139,16 @@ def normalize_date_range(raw: Optional[str]) -> Tuple[
     Parse a date range like "March 2019 - Present" or "2018-01 – 2020-06".
     Returns (start, end, is_current, confidence).
     """
-    if not raw:
+    if not isinstance(raw, str) or not raw.strip():
         return None, None, False, 0.0
+
+    if raw.strip().lower() in _CURRENT_TERMS:
+        return None, None, True, 1.0
 
     # Split on common range separators
     for sep in [" – ", " — ", " - ", "–", "—", " to "]:
-        if sep in raw:
-            parts = raw.split(sep, 1)
+        if sep in raw.lower():
+            parts = re.split(re.escape(sep), raw, maxsplit=1, flags=re.IGNORECASE)
             start_raw, end_raw = parts[0].strip(), parts[1].strip()
             start, _, start_conf = normalize_date(start_raw)
             end, is_current, end_conf = normalize_date(end_raw)

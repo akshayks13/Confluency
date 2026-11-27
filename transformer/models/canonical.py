@@ -9,8 +9,15 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, List, Optional
+
+
+def format_utc(value: datetime) -> str:
+    """Serialize UTC timestamps and accept legacy naive UTC datetimes."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat().removesuffix("+00:00") + "Z"
 
 
 # ---------------------------------------------------------------------------
@@ -89,7 +96,7 @@ class Links:
 @dataclass
 class CanonicalCandidate:
     """
-    The immutable-after-merge internal representation of a candidate.
+    The internal representation of a merged and scored candidate.
 
     Rules:
     - Never invent values. Unknown = None, never a guess.
@@ -120,7 +127,7 @@ class CanonicalCandidate:
     provenance: List[ProvenanceEntry] = field(default_factory=list)
     overall_confidence: float = 0.0
     sources_ingested: List[str] = field(default_factory=list)
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     pipeline_version: str = "1.0.0"
 
     # Internal: raw extractions before merge (not emitted in output)
@@ -149,8 +156,7 @@ class CanonicalCandidate:
 @dataclass
 class RawExtraction:
     """
-    What a source adapter produces. Immutable after creation.
-    Normalization reads from this and produces NormalizedExtraction.
+    The source record consumed by identity resolution and merge.
     """
     source_id: str                      # e.g. "csv:recruiter_export.csv"
     source_type: str                    # "csv" | "ats_json" | "github"
@@ -171,6 +177,7 @@ class RawExtraction:
 
     # Warnings accumulated during extraction
     warnings: List[str] = field(default_factory=list)
+    record_key: Optional[str] = None     # Stable source-local key for records without contact data
 
 
 # ---------------------------------------------------------------------------

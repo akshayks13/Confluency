@@ -23,6 +23,7 @@ Example YAML:
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
@@ -35,16 +36,16 @@ except ImportError:
     _YAML_AVAILABLE = False
 
 from transformer.models.canonical import ConfigValidationError
+from transformer.projection.transformers import is_registered
 
 logger = logging.getLogger(__name__)
 
 MissingPolicy = Literal["null", "omit", "error"]
 
 _VALID_MISSING_POLICIES = {"null", "omit", "error"}
-_SUPPORTED_TRANSFORMS = {
-    "pluck", "round", "map_range", "upper", "lower",
-    "bool_from_path", "join", "first", "count", "truncate",
-}
+_PATH_PART = r"[a-zA-Z][a-zA-Z0-9_]*(?:\[(?:[0-9]+|\*)\])?"
+_SOURCE_PATH = re.compile(rf"{_PATH_PART}(?:\.{_PATH_PART})*")
+FILTER_EXPRESSION = re.compile(r"([a-zA-Z][a-zA-Z0-9_]*)\s*(>=|<=|==|!=|>|<|=)\s*([^\s<>=!].*)")
 
 
 @dataclass
@@ -161,7 +162,8 @@ def _strip_yaml_comment(line: str) -> str:
     in_quote: Optional[str] = None
     for i, char in enumerate(line):
         if char in ("'", '"'):
-            in_quote = None if in_quote == char else char
+            if in_quote in (None, char):
+                in_quote = None if in_quote == char else char
         elif char == "#" and in_quote is None:
             return line[:i]
     return line
@@ -180,6 +182,8 @@ def _split_yaml_pair(line: str) -> tuple[str, str]:
 def _parse_yaml_scalar(value: str) -> Any:
     if value in ("", "null", "Null", "NULL", "~"):
         return None
+    if value == "[]":
+        return []
     if value in ("true", "True", "TRUE"):
         return True
     if value in ("false", "False", "FALSE"):
@@ -192,58 +196,85 @@ def _parse_yaml_scalar(value: str) -> Any:
     return value
 
 
+def validate_field_specs(fields: List[FieldSpec]) -> None:
+    targets: set[str] = set()
+    for spec in fields:
+        if not isinstance(spec.source, str) or not _SOURCE_PATH.fullmatch(spec.source):
+            raise ConfigValidationError(f"Invalid source path {spec.source!r}")
+
+        target = spec.source if spec.target is None else spec.target
+        if not isinstance(target, str) or not all(part.strip() for part in target.split(".")):
+            raise ConfigValidationError(f"Invalid target {target!r}")
+
+        if target.split(".", 1)[0] == "candidate_id" and (
+            target != spec.source or target != "candidate_id" or spec.transform or spec.filter
+        ):
+            raise ConfigValidationError("candidate_id is reserved for the canonical ID")
+
+        if any(
+            target == previous or target.startswith(previous + ".") or previous.startswith(target + ".")
+            for previous in targets
+        ):
+            raise ConfigValidationError(f"Overlapping projection target {target!r}")
+        targets.add(target)
+
+        if spec.filter is not None and (
+            not isinstance(spec.filter, str) or not FILTER_EXPRESSION.fullmatch(spec.filter.strip())
+        ):
+            raise ConfigValidationError(f"Invalid filter {spec.filter!r} for {spec.source}")
+
+        if spec.transform is not None and (
+            not isinstance(spec.transform, str) or not is_registered(spec.transform)
+        ):
+            raise ConfigValidationError(f"Invalid transform {spec.transform!r} for {spec.source}")
+
+        if spec.missing_policy is not None and spec.missing_policy not in ("null", "omit", "error"):
+            raise ConfigValidationError(f"Invalid missing policy {spec.missing_policy!r} for {spec.source}")
+
+
 def _parse_config(raw: Dict[str, Any], source_path: str) -> ProjectionConfig:
-    missing_policy = raw.get("missing_value_policy", "null")
-    if missing_policy not in _VALID_MISSING_POLICIES:
-        raise ConfigValidationError(
-            f"Invalid missing_value_policy '{missing_policy}'. "
-            f"Must be one of: {_VALID_MISSING_POLICIES}"
-        )
+    missing_policy = raw.get("missing_value_policy")
+    if missing_policy is None:
+        missing_policy = "null"
+    if not isinstance(missing_policy, str) or missing_policy not in _VALID_MISSING_POLICIES:
+        raise ConfigValidationError(f"Invalid missing_value_policy {missing_policy!r}")
 
+    def boolean(mapping: dict, key: str, default: bool) -> bool:
+        value = mapping.get(key, default)
+        if not isinstance(value, bool):
+            raise ConfigValidationError(f"{key} must be true or false")
+        return value
+
+    raw_fields = raw.get("fields", [])
+    if not isinstance(raw_fields, list):
+        raise ConfigValidationError("fields must be a list")
     fields = []
-    for i, fspec in enumerate(raw.get("fields", [])):
-        if not isinstance(fspec, dict):
-            raise ConfigValidationError(f"Field spec at index {i} must be a mapping")
-        if "source" not in fspec:
-            raise ConfigValidationError(f"Field spec at index {i} is missing 'source'")
-
-        transform = fspec.get("transform")
-        if transform:
-            transform_name = transform.split(":")[0]
-            if transform_name not in _SUPPORTED_TRANSFORMS:
-                raise ConfigValidationError(
-                    f"Unknown transform '{transform_name}' in field '{fspec['source']}'. "
-                    f"Supported: {_SUPPORTED_TRANSFORMS}"
-                )
-
-        per_field_missing = fspec.get("missing_policy", None)
-        if per_field_missing and per_field_missing not in _VALID_MISSING_POLICIES:
-            raise ConfigValidationError(
-                f"Invalid per-field missing_policy '{per_field_missing}'"
-            )
-
+    for i, spec in enumerate(raw_fields):
+        if not isinstance(spec, dict) or "source" not in spec:
+            raise ConfigValidationError(f"Field spec at index {i} must be a mapping with a source")
         fields.append(FieldSpec(
-            source=fspec["source"],
-            target=fspec.get("target") or fspec["source"],
-            required=bool(fspec.get("required", False)),
-            filter=fspec.get("filter"),
-            transform=fspec.get("transform"),
-            missing_policy=per_field_missing,
+            source=spec["source"],
+            target=spec.get("target"),
+            required=boolean(spec, "required", False),
+            filter=spec.get("filter"),
+            transform=spec.get("transform"),
+            missing_policy=spec.get("missing_policy"),
         ))
 
+    validate_field_specs(fields)
     config = ProjectionConfig(
         version=str(raw.get("version", "1.0")),
         output_schema_name=str(raw.get("output_schema_name", "default")),
-        provenance=bool(raw.get("provenance", True)),
-        confidence=bool(raw.get("confidence", True)),
+        provenance=boolean(raw, "provenance", True),
+        confidence=boolean(raw, "confidence", True),
         missing_value_policy=missing_policy,
         fields=fields,
     )
-
     logger.info(
-        "projection_config_loaded | schema=%s | fields=%d | provenance=%s | confidence=%s",
+        "projection_config_loaded | path=%s | schema=%s | fields=%d | provenance=%s | confidence=%s",
+        source_path,
         config.output_schema_name,
-        len(config.fields),
+        len(fields),
         config.provenance,
         config.confidence,
     )

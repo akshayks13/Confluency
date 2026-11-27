@@ -40,13 +40,16 @@ fields:
     filter: "confidence > 0.65"
     transform: "pluck:name"
 
-  # Current company from first experience entry
-  - source: "experience[0].company"
+  # Most recent current position
+  - source: "experience"
     target: "current_employer"
+    filter: "is_current = true"
+    transform: "first:company"
 
-  # Current title from first experience entry
-  - source: "experience[0].title"
+  - source: "experience"
     target: "current_role"
+    filter: "is_current = true"
+    transform: "first:title"
 
   # Latest education
   - source: "education[0].institution"

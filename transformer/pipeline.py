@@ -9,22 +9,22 @@ Stages (in order):
   5. Project — Apply ProjectionConfig to produce output dicts
   6. Validate — Schema + semantic validation of each output dict
 
-Any exception in stages 1–4 for a single candidate is caught and logged.
-Stage 6 warnings are logged but do not suppress output.
+Source failures and candidate processing failures are reported separately.
+Schema errors and semantic warnings are recorded alongside emitted records.
 """
 from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from transformer.adapters.base import SourceAdapter
 from transformer.confidence import score_candidate
 from transformer.merge.conflict import merge_extractions
 from transformer.merge.identity import resolve_identity
-from transformer.models.canonical import CanonicalCandidate, RawExtraction
+from transformer.models.canonical import ProjectionValidationError, RawExtraction, format_utc
 from transformer.projection.config import ProjectionConfig, default_projection_config
 from transformer.projection.engine import ProjectionEngine
 from transformer.validation.schema_validator import validate_output, semantic_validate
@@ -43,6 +43,7 @@ class PipelineResult:
     validation_warnings: Dict[str, List[str]]   # candidate_id → [warning strings]
     validation_errors: Dict[str, List[str]]     # candidate_id → [error strings]
     pipeline_version: str = "1.0.0"
+    source_errors: Dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -50,6 +51,7 @@ class PipelineResult:
             "run_at": self.run_at,
             "pipeline_version": self.pipeline_version,
             "sources_attempted": self.sources_attempted,
+            "source_errors": self.source_errors,
             "candidates_total": self.candidates_total,
             "candidates_failed": self.candidates_failed,
             "candidates": self.candidates,
@@ -59,7 +61,7 @@ class PipelineResult:
             },
         }
 
-    def to_json(self, indent: int = 2) -> str:
+    def to_json(self, indent: int | None = 2) -> str:
         return json.dumps(self.to_dict(), indent=indent, default=str)
 
 
@@ -84,14 +86,17 @@ class Pipeline:
     def run(self) -> PipelineResult:
         import uuid
         run_id = str(uuid.uuid4())[:8]
-        run_at = datetime.utcnow().isoformat() + "Z"
+        run_at = format_utc(datetime.now(timezone.utc))
 
         logger.info("pipeline_start | run_id=%s | adapters=%d", run_id, len(self.adapters))
 
         # --- Stage 1: Extract ---
         all_extractions: List[RawExtraction] = []
         sources_attempted = len(self.adapters)
-        for adapter in self.adapters:
+        source_errors: Dict[str, str] = {}
+        for index, adapter in enumerate(self.adapters, start=1):
+            source = getattr(adapter, "source_id", f"{adapter.source_type}:{index}")
+            adapter.failure = None
             try:
                 extractions = adapter.extract()
                 logger.info(
@@ -100,7 +105,10 @@ class Pipeline:
                     len(extractions),
                 )
                 all_extractions.extend(extractions)
+                if adapter.failure:
+                    source_errors[source] = adapter.failure
             except Exception as e:
+                source_errors[source] = str(e)
                 logger.error(
                     "stage=extract | source=%s | UNHANDLED_ERROR=%s",
                     adapter.source_type,
@@ -119,6 +127,7 @@ class Pipeline:
                 candidates_failed=0,
                 validation_warnings={},
                 validation_errors={},
+                source_errors=source_errors,
             )
 
         logger.info("stage=extract | total_extractions=%d", len(all_extractions))
@@ -150,7 +159,7 @@ class Pipeline:
                 projected = self.engine.project(candidate)
 
                 # Stage 6: Validate
-                is_valid, schema_errors = validate_output(projected)
+                _, schema_errors = validate_output(projected)
                 semantic_warnings = semantic_validate(projected)
 
                 if schema_errors:
@@ -172,6 +181,10 @@ class Pipeline:
                 # Always emit the record — errors are logged, not suppressed
                 output_records.append(projected)
 
+            except ProjectionValidationError as e:
+                candidates_failed += 1
+                validation_errors[candidate_id] = [str(e)]
+                logger.error("stage=project | candidate_id=%s | error=%s", candidate_id, e)
             except Exception as e:
                 candidates_failed += 1
                 logger.error(
@@ -197,4 +210,5 @@ class Pipeline:
             candidates_failed=candidates_failed,
             validation_warnings=validation_warnings,
             validation_errors=validation_errors,
+            source_errors=source_errors,
         )
