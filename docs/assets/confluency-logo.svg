@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="416" height="156" viewBox="0 0 416 156" role="img" aria-labelledby="title desc">
+  <title id="title">Confluency</title>
+  <desc id="desc">A green and blue mark showing three streams converging into a single arrow, with the Confluency wordmark.</desc>
+  <defs>
+    <linearGradient id="surface" x2="1" y2="1">
+      <stop stop-color="#102b36"/>
+      <stop offset="1" stop-color="#153b3e"/>
+    </linearGradient>
+    <linearGradient id="tile" x2="1" y2="1">
+      <stop stop-color="#246565"/>
+      <stop offset="1" stop-color="#173942"/>
+    </linearGradient>
+    <pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".8" fill="#a7ded0" opacity=".3"/>
+    </pattern>
+    <clipPath id="frame">
+      <rect x=".5" y=".5" width="415" height="155" rx="24"/>
+    </clipPath>
+  </defs>
+  <rect x=".5" y=".5" width="415" height="155" rx="24" fill="url(#surface)" stroke="#39706c"/>
+  <g clip-path="url(#frame)">
+    <path d="M390 0H416V156H326Z" fill="url(#dots)"/>
+  </g>
+  <rect x="16" y="16" width="124" height="124" rx="27" fill="url(#tile)" stroke="#4b807c"/>
+  <rect x="22" y="22" width="112" height="112" rx="22" fill="none" stroke="#82bcad" opacity=".28"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="7">
+    <path d="M43 52H53C70 52 70 78 89 78" stroke="#9dbcec"/>
+    <path d="M43 104H53C70 104 70 78 89 78" stroke="#68c7ba"/>
+    <path d="M43 78H110M99 67L110 78 99 89" stroke="#c9f6de"/>
+  </g>
+  <circle cx="43" cy="52" r="5.5" fill="#9dbcec"/>
+  <circle cx="43" cy="78" r="5.5" fill="#c9f6de"/>
+  <circle cx="43" cy="104" r="5.5" fill="#68c7ba"/>
+  <text x="161" y="91" font-family="system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="37" font-weight="720" letter-spacing="-1" fill="#f4fffa">Confluency</text>
+</svg>

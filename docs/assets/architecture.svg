@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="687" viewBox="0 0 840 687" role="img" aria-labelledby="title desc">
+  <title id="title">System architecture</title>
+  <desc id="desc">Recruiter CSV, ATS JSON and the GitHub API feed adapters. Adapters produce raw extractions, which the pipeline groups into candidate identities. The merge and score stages build canonical records. The default or YAML-configured projection is validated and returned with counts, source errors, and validation results.</desc>
+  <defs>
+    <style>
+      text { font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; fill: #102c36; }
+      .heading { font-size: 32px; font-weight: 750; letter-spacing: -.5px; }
+      .subtitle, .detail { font-size: 17px; fill: #385361; }
+      .label { font-size: 14px; font-weight: 700; letter-spacing: 1.15px; fill: #24635e; }
+      .card-title { font-size: 21px; font-weight: 700; }
+      .row-title { font-size: 19px; font-weight: 700; }
+      .table-text { font-size: 17px; }
+      .code { font: 15px ui-monospace, "SFMono-Regular", Consolas, monospace; }
+      .band-title { font-size: 20px; font-weight: 700; fill: #f4fffa; }
+      .band-detail { font-size: 16px; fill: #cce7e0; }
+      .line, .arrow { fill: none; stroke: #547e80; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .arrow { marker-end: url(#arrow); }
+    </style>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M1 1 L7 4 L1 7" fill="none" stroke="#547e80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="839" height="686" rx="20" fill="#f6faf9" stroke="#cbdcdd"/>
+  <rect x="32" y="28" width="32" height="4" rx="2" fill="#218576"/>
+  <text class="heading" x="32" y="68">System architecture</text>
+  <text class="subtitle" x="32" y="96">Three sources share one candidate pipeline and two JSON output views.</text>
+  <rect x="32" y="117" width="776" height="1" rx="0" fill="#d4e3e2"/>
+  <text class="label" x="32" y="147">SOURCE ADAPTERS</text>
+  <path class="line" d="M152 235 V255 H424"/>
+  <path class="arrow" d="M424 235 V277"/>
+  <path class="line" d="M688 235 V255 H424"/>
+  <g aria-label="Recruiter CSV">
+    <rect x="32" y="158" width="240" height="77" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="50" y="188">Recruiter CSV</text>
+    <text class="detail" x="50" y="212">Tabular exports</text>
+  </g>
+  <g aria-label="ATS JSON">
+    <rect x="304" y="158" width="240" height="77" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="322" y="188">ATS JSON</text>
+    <text class="detail" x="322" y="212">Recruiting system data</text>
+  </g>
+  <g aria-label="GitHub API">
+    <rect x="568" y="158" width="240" height="77" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="586" y="188">GitHub API</text>
+    <text class="detail" x="586" y="212">Public profile data</text>
+  </g>
+  <rect x="32" y="277" width="776" height="134" rx="12" fill="#eaf8f2" stroke="#abd6c5"/>
+  <text class="label" x="50" y="305">SHARED CANDIDATE PIPELINE</text>
+  <path class="arrow" d="M278 354 H307"/>
+  <path class="arrow" d="M533 354 H562"/>
+  <g aria-label="Raw extractions">
+    <rect x="50" y="319" width="228" height="72" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="68" y="349">Raw extractions</text>
+    <text class="detail" x="68" y="373">Adapter output records</text>
+  </g>
+  <g aria-label="Candidate groups">
+    <rect x="307" y="319" width="226" height="72" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="325" y="349">Candidate groups</text>
+    <text class="detail" x="325" y="373">Linked by identity</text>
+  </g>
+  <g aria-label="Canonical records">
+    <rect x="562" y="319" width="228" height="72" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="580" y="349">Canonical records</text>
+    <text class="detail" x="580" y="373">Merged profiles + scores</text>
+  </g>
+  <path class="arrow" d="M676 391 V440 H219 V459"/>
+  <path class="arrow" d="M621 440 V459"/>
+  <g aria-label="Default JSON">
+    <rect x="32" y="459" width="374" height="87" rx="12" fill="#eef3fa" stroke="#c9d7ea"/>
+    <text class="card-title" x="50" y="489">Default JSON</text>
+    <text class="detail" x="50" y="513">Canonical fields and optional metadata</text>
+  </g>
+  <g aria-label="Custom JSON">
+    <rect x="434" y="459" width="374" height="87" rx="12" fill="#eef3fa" stroke="#c9d7ea"/>
+    <text class="card-title" x="452" y="489">Custom JSON</text>
+    <text class="detail" x="452" y="513">Selected fields shaped by a YAML config</text>
+  </g>
+  <path class="arrow" d="M219 546 V567 H420 V589"/>
+  <path class="line" d="M621 546 V567 H420"/>
+  <rect x="32" y="589" width="776" height="70" rx="12" fill="#12363e" stroke="#12363e"/>
+  <text class="band-title" x="50" y="617">Run result</text>
+  <text class="band-detail" x="50" y="640">Candidate JSON, record counts, source errors and validation results</text>
+</svg>

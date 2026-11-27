@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="495" viewBox="0 0 840 495" role="img" aria-labelledby="title desc">
+  <title id="title">Merge and conflict resolution</title>
+  <desc id="desc">The fields use different merge rules. Scalar values use the highest field confidence. Emails, phones and skills are unioned by normalized value. Experience is deduplicated by company, title and start date.</desc>
+  <defs>
+    <style>
+      text { font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; fill: #102c36; }
+      .heading { font-size: 32px; font-weight: 750; letter-spacing: -.5px; }
+      .subtitle, .detail { font-size: 17px; fill: #385361; }
+      .label { font-size: 14px; font-weight: 700; letter-spacing: 1.15px; fill: #24635e; }
+      .card-title { font-size: 21px; font-weight: 700; }
+      .row-title { font-size: 19px; font-weight: 700; }
+      .table-text { font-size: 17px; }
+      .code { font: 15px ui-monospace, "SFMono-Regular", Consolas, monospace; }
+      .band-title { font-size: 20px; font-weight: 700; fill: #f4fffa; }
+      .band-detail { font-size: 16px; fill: #cce7e0; }
+      .line, .arrow { fill: none; stroke: #547e80; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .arrow { marker-end: url(#arrow); }
+    </style>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M1 1 L7 4 L1 7" fill="none" stroke="#547e80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="839" height="494" rx="20" fill="#f6faf9" stroke="#cbdcdd"/>
+  <rect x="32" y="28" width="32" height="4" rx="2" fill="#218576"/>
+  <text class="heading" x="32" y="68">Merge and conflict resolution</text>
+  <text class="subtitle" x="32" y="96">Each candidate group is combined into a single canonical record.</text>
+  <rect x="32" y="117" width="776" height="1" rx="0" fill="#d4e3e2"/>
+  <path class="arrow" d="M420 219 V234 H217 V251"/>
+  <path class="arrow" d="M420 234 H623 V251"/>
+  <path class="arrow" d="M217 367 V383 H420 V400"/>
+  <path class="line" d="M623 367 V383 H420"/>
+  <rect x="201" y="149" width="438" height="70" rx="12" fill="#12363e" stroke="#12363e"/>
+  <text class="band-title" x="219" y="177">Candidate group</text>
+  <text class="band-detail" x="219" y="200">All extractions with the same candidate ID</text>
+  <g aria-label="Scalar fields">
+    <rect x="32" y="251" width="370" height="116" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="50" y="281">Scalar fields</text>
+    <text class="detail" x="50" y="305">Keep the highest-confidence value.</text>
+    <text class="detail" x="50" y="325">Score reflects the source weight.</text>
+    <text class="detail" x="50" y="345">Flag differing values in provenance.</text>
+  </g>
+  <g aria-label="Multi-value fields">
+    <rect x="438" y="251" width="370" height="116" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="456" y="281">Multi-value fields</text>
+    <text class="detail" x="456" y="305">Combine normalized values.</text>
+    <text class="detail" x="456" y="325">Keep the best score per skill.</text>
+    <text class="detail" x="456" y="345">Deduplicate work history.</text>
+  </g>
+  <rect x="201" y="400" width="438" height="70" rx="12" fill="#12363e" stroke="#12363e"/>
+  <text class="band-title" x="219" y="428">Canonical record</text>
+  <text class="band-detail" x="219" y="451">Merged profile with provenance and source IDs</text>
+</svg>

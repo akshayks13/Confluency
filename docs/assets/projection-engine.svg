@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="570" viewBox="0 0 840 570" role="img" aria-labelledby="title desc">
+  <title id="title">Projection engine</title>
+  <desc id="desc">The default view serializes all canonical fields. For a custom field, resolve the source path, then filter, transform and apply the missing-value policy before writing to the target key. Provenance and overall confidence can be included by configuration.</desc>
+  <defs>
+    <style>
+      text { font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; fill: #102c36; }
+      .heading { font-size: 32px; font-weight: 750; letter-spacing: -.5px; }
+      .subtitle, .detail { font-size: 17px; fill: #385361; }
+      .label { font-size: 14px; font-weight: 700; letter-spacing: 1.15px; fill: #24635e; }
+      .card-title { font-size: 21px; font-weight: 700; }
+      .row-title { font-size: 19px; font-weight: 700; }
+      .table-text { font-size: 17px; }
+      .code { font: 15px ui-monospace, "SFMono-Regular", Consolas, monospace; }
+      .band-title { font-size: 20px; font-weight: 700; fill: #f4fffa; }
+      .band-detail { font-size: 16px; fill: #cce7e0; }
+      .line, .arrow { fill: none; stroke: #547e80; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .arrow { marker-end: url(#arrow); }
+    </style>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M1 1 L7 4 L1 7" fill="none" stroke="#547e80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="839" height="569" rx="20" fill="#f6faf9" stroke="#cbdcdd"/>
+  <rect x="32" y="28" width="32" height="4" rx="2" fill="#218576"/>
+  <text class="heading" x="32" y="68">Projection engine</text>
+  <text class="subtitle" x="32" y="96">A YAML config controls how the canonical record is written to JSON.</text>
+  <rect x="32" y="117" width="776" height="1" rx="0" fill="#d4e3e2"/>
+  <path class="arrow" d="M217 232 V250 H148 V269"/>
+  <path class="line" d="M623 232 V250 H217"/>
+  <path class="arrow" d="M264 307 H304"/>
+  <path class="arrow" d="M536 307 H576"/>
+  <path class="arrow" d="M692 346 V381"/>
+  <path class="arrow" d="M576 420 H536"/>
+  <path class="arrow" d="M304 420 H264"/>
+  <path class="arrow" d="M148 459 V478"/>
+  <g aria-label="Canonical record">
+    <rect x="32" y="150" width="370" height="82" rx="12" fill="#eaf8f2" stroke="#abd6c5"/>
+    <text class="card-title" x="50" y="180">Canonical record</text>
+    <text class="detail" x="50" y="204">Source data for the output view</text>
+  </g>
+  <g aria-label="YAML configuration">
+    <rect x="438" y="150" width="370" height="82" rx="12" fill="#eaf8f2" stroke="#abd6c5"/>
+    <text class="card-title" x="456" y="180">YAML configuration</text>
+    <text class="detail" x="456" y="204">Field rules and output options</text>
+  </g>
+  <g aria-label="Resolve source path">
+    <rect x="32" y="269" width="232" height="77" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="50" y="299">Resolve source path</text>
+    <text class="detail" x="50" y="323">skills</text>
+  </g>
+  <g aria-label="Filter arrays">
+    <rect x="304" y="269" width="232" height="77" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="322" y="299">Filter arrays</text>
+    <text class="detail" x="322" y="323">confidence &gt; 0.65</text>
+  </g>
+  <g aria-label="Transform values">
+    <rect x="576" y="269" width="232" height="77" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="594" y="299">Transform values</text>
+    <text class="detail" x="594" y="323">pluck:name</text>
+  </g>
+  <g aria-label="Missing-value policy">
+    <rect x="576" y="381" width="232" height="78" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="594" y="411">Missing-value policy</text>
+    <text class="detail" x="594" y="435">Null, omit or error</text>
+  </g>
+  <g aria-label="Write to target">
+    <rect x="304" y="381" width="232" height="78" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="322" y="411">Write to target</text>
+    <text class="detail" x="322" y="435">technical_skills</text>
+  </g>
+  <g aria-label="Add metadata">
+    <rect x="32" y="381" width="232" height="78" rx="12" fill="#eef3fa" stroke="#c9d7ea"/>
+    <text class="card-title" x="50" y="411">Add metadata</text>
+    <text class="detail" x="50" y="435">Optional audit fields</text>
+  </g>
+  <rect x="32" y="478" width="776" height="70" rx="12" fill="#12363e" stroke="#12363e"/>
+  <text class="band-title" x="50" y="506">Projected JSON object</text>
+  <text class="band-detail" x="50" y="529">Includes the candidate ID</text>
+</svg>

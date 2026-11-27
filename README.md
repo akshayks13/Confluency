@@ -1,415 +1,145 @@
-# Multi-Source Candidate Data Transformer
+![Confluency logo showing three streams converging into one arrow](docs/assets/confluency-logo.svg)
 
-A production-quality pipeline that merges candidate data from multiple sources
-into a single, trustworthy canonical profile — with normalization, deduplication,
-provenance tracking, confidence scoring, and a configurable projection engine.
+# Candidate data transformer
 
----
+Confluency combines recruiter CSV exports, applicant tracking system (ATS) JSON, and public GitHub profiles into candidate records. It normalizes fields, groups matching records, tracks field origins, and scores data confidence. A YAML configuration can reshape the JSON for another system.
 
-## Setup
+[Quick start](#quick-start) · [Architecture](#architecture) · [Projection](#projection-engine) · [Outputs](#outputs) · [Tests](#tests)
+
+## Quick start
 
 ```bash
 git clone https://github.com/akshayks13/Confluency.git
 cd Confluency
 
-# Create virtual environment
 python3 -m venv .venv
-source .venv/bin/activate     # Windows: .venv\Scripts\activate
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 
-# Install dependencies
-pip install -r requirements.txt
-```
-
----
-
-## Run the Pipeline
-
-### Default output (full canonical schema)
-
-```bash
-# CSV source only
-python3 -m transformer.cli --csv sample_inputs/recruiter_export.csv
-
-# ATS JSON only
-python3 -m transformer.cli --ats sample_inputs/ats_candidates.json
-
-# Both structured sources merged
-python3 -m transformer.cli \
+python -m transformer \
   --csv sample_inputs/recruiter_export.csv \
   --ats sample_inputs/ats_candidates.json
-
-# With a real GitHub public REST API profile call (unauthenticated: 60 req/hr limit)
-python3 -m transformer.cli \
-  --csv sample_inputs/recruiter_export.csv \
-  --github https://github.com/torvalds
-
-# With GitHub token (recommended for > 1 profile)
-GITHUB_TOKEN=ghp_xxxx python3 -m transformer.cli \
-  --csv sample_inputs/recruiter_export.csv \
-  --github https://github.com/torvalds https://github.com/gvanrossum
 ```
 
-`GitHubAdapter` calls `GET https://api.github.com/users/{username}` and
-`GET https://api.github.com/users/{username}/repos`. If GitHub is unreachable,
-rate-limited, or the profile is missing, the adapter returns no extraction and
-the rest of the run still completes.
+On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1`.
 
-### Custom projection config
+### Inputs and options
+
+Pass at least one source. Use `--github` with one or more public profile URLs, and set `GITHUB_TOKEN` in the environment to authenticate those API calls.
+
+| Input | CLI flag | Adapter | Base confidence |
+| --- | --- | --- | ---: |
+| Recruiter CSV | `--csv FILE` | [CSVAdapter](transformer/adapters/csv_adapter.py) | 0.85 |
+| ATS export | `--ats FILE` | [ATSJsonAdapter](transformer/adapters/ats_json_adapter.py) | 0.88 |
+| GitHub public profile | `--github URL [URL ...]` | [GitHubAdapter](transformer/adapters/github_adapter.py) | 0.75 |
 
 ```bash
-# ATS integration config (field renames, confidence filter on skills, no provenance)
-python3 -m transformer.cli \
+# Write an ATS-shaped export and print a summary to stderr
+python -m transformer \
   --csv sample_inputs/recruiter_export.csv \
   --ats sample_inputs/ats_candidates.json \
-  --config configs/ats_integration.yaml
+  --config configs/ats_integration.yaml \
+  --output results.json \
+  --summary
 
-# Save output to file
-python3 -m transformer.cli \
-  --csv sample_inputs/recruiter_export.csv \
-  --ats sample_inputs/ats_candidates.json \
-  --output results.json
-
-# With visual summary table
-python3 -m transformer.cli \
-  --csv sample_inputs/recruiter_export.csv \
-  --summary --log-level INFO
+# List all flags
+python -m transformer --help
 ```
 
-### Suppress provenance / confidence
+Without `--output`, JSON goes to stdout. `--no-provenance` removes the provenance array, and `--no-confidence` disables the automatic top-level `overall_confidence` field. A custom config can still select confidence explicitly.
 
-```bash
-python3 -m transformer.cli \
-  --csv sample_inputs/recruiter_export.csv \
-  --no-provenance --no-confidence
+## Architecture
+
+![Recruiter CSV, ATS JSON, and GitHub feed adapters that produce raw extractions. The pipeline groups, merges, and scores them, then returns default or custom JSON with a run report.](docs/assets/architecture.svg)
+
+Adapters produce `RawExtraction` records. The pipeline builds a `CanonicalCandidate` per group, then projects it into the selected output format. New sources implement the [SourceAdapter](transformer/adapters/base.py) interface and can be passed to [Pipeline](transformer/pipeline.py) directly.
+
+### Pipeline flow
+
+![Six stages in sequence: adapt, resolve identity, merge, score, project, and validate, followed by JSON output.](docs/assets/pipeline-flow.svg)
+
+Schema errors and semantic warnings are recorded in the run’s validation summary. Candidates that fail during processing are counted separately. The CLI exits with status 1 if a source fails, a candidate fails, or validation finds a schema error. The output includes records that could be processed and the run’s error details.
+
+### Identity resolution
+
+![Records link through any shared email or an unambiguous name-and-phone match. Records with insufficient contact information stay separate.](docs/assets/identity-resolution.svg)
+
+The resolver compares all normalized emails and strips Gmail `+` tags when matching. An email-free record can join a group through its normalized name and phone when that match is unambiguous. Records with only a name stay separate. Candidate IDs are derived from the alphabetically first email in the final group, with a UUID v5 fallback for groups without email. An ID can change when additional source data changes the group’s identifying details.
+
+### Normalization examples
+
+![Seven before-and-after examples covering names, emails, phones, dates, locations, skills, and URLs.](docs/assets/normalization.svg)
+
+Normalizers run on identity fields during grouping and on other raw values during merge. Skills are matched against the [skills taxonomy](resources/skills_taxonomy.json). Unknown skills are kept with lower confidence.
+
+### Merge and conflict resolution
+
+![A candidate group splits into scalar and multi-value merge rules. The results come together in a canonical record.](docs/assets/merge-conflicts.svg)
+
+- **Scalar fields** such as name, headline, location, and stated years of experience use the highest field confidence. The adapter’s base confidence contributes to that score. Provenance flags values that differ from the selected value.
+- **Emails and phones** are deduplicated by normalized value, with provenance retained from each source. **Skills** combine aliases and sources and keep the highest score. GitHub language signals receive a `0.85` multiplier.
+- **Experience** entries are deduplicated by company, title, and start date.
+
+### Confidence scoring
+
+The overall score is a weighted average of field scores for email, name, phones, skills, experience, location, and headline. Matching values and skills gain a confidence bonus when independent sources agree. Missing fields contribute zero. If either email or name is missing, the overall score is capped at `0.50`.
+
+### Projection engine
+
+![The canonical record and YAML config feed the custom projection. Each rule resolves a source path, filters and transforms the value, applies the missing-value policy, and writes the target. Optional metadata can be added to the JSON.](docs/assets/projection-engine.svg)
+
+The default view serializes the canonical fields. A custom view can select and rename fields, filter arrays, apply transforms, and choose how to handle missing values. The following rules come from the [ATS integration config](configs/ats_integration.yaml).
+
+```yaml
+provenance: false
+confidence: true
+missing_value_policy: "omit"
+
+fields:
+  - source: "full_name"
+    target: "candidate_name"
+    required: true
+  - source: "emails[0]"
+    target: "primary_email"
+    required: true
+  - source: "skills"
+    target: "technical_skills"
+    filter: "confidence > 0.65"
+    transform: "pluck:name"
 ```
 
-### Produced outputs
+Missing-value policies are `null`, `omit`, and `error`. Required fields raise a projection error if missing. The ATS view exports the most recent current role and uses explicitly provided years of experience for its seniority band. See the [transform implementations](transformer/projection/transformers.py) for available operations.
 
-Fresh outputs generated from the included sample inputs are checked into:
+## Outputs
 
-- `outputs/default_output.json`
-- `outputs/custom_ats_output.json`
+| Example | Contents |
+| --- | --- |
+| [Default JSON](outputs/default_output.json) | Canonical fields, provenance, and confidence scores |
+| [ATS JSON](outputs/custom_ats_output.json) | Renamed and filtered fields for the sample ATS integration |
 
-Regenerate them with:
+Both examples use the bundled [recruiter CSV](sample_inputs/recruiter_export.csv) and [ATS export](sample_inputs/ats_candidates.json). The JSON wrapper includes run metadata, candidate counts, `candidates`, `source_errors`, and `validation_summary`. The ATS configuration retains `candidate_id` and selects fields for the integration.
 
 ```bash
-python3 -m transformer.cli \
+python -m transformer \
   --csv sample_inputs/recruiter_export.csv \
   --ats sample_inputs/ats_candidates.json \
   --output outputs/default_output.json
 
-python3 -m transformer.cli \
+python -m transformer \
   --csv sample_inputs/recruiter_export.csv \
   --ats sample_inputs/ats_candidates.json \
   --config configs/ats_integration.yaml \
   --output outputs/custom_ats_output.json
 ```
 
----
-
-## Run Tests
+## Tests
 
 ```bash
-pytest tests/ -v
-
-# Run only normalizer tests
-pytest tests/test_normalizers.py -v
-
-# Run only pipeline integration tests
-pytest tests/test_pipeline.py -v
+python -m pytest -m "not live"
 ```
 
----
-
-## Architecture
-
-![Pipeline Architecture Diagram](outputs/architecture_diagram.png)
-
-### Pipeline Flow
-
-```mermaid
-flowchart LR
-    subgraph Sources["1 · Adapt"]
-        CSV["CSV\nrecruiter_export.csv"]
-        ATS["ATS JSON\nats_candidates.json"]
-        GH["GitHub API\nREST /users/..."]
-    end
-
-    subgraph Extract["RawExtractions"]
-        RE1["RawExtraction\nfrom CSV"]
-        RE2["RawExtraction\nfrom ATS"]
-        RE3["RawExtraction\nfrom GitHub"]
-    end
-
-    CSV --> RE1
-    ATS --> RE2
-    GH --> RE3
-
-    RE1 & RE2 & RE3 --> ID
-
-    subgraph Pipeline["2–6 · Core Pipeline"]
-        ID["2 · Identity\nResolve\nemail hash / name+phone"]
-        MG["3 · Merge\nConflict resolution\nper candidate group"]
-        SC["4 · Score\nWeighted confidence\nformula"]
-        PJ["5 · Project\nYAML config →\noutput view"]
-        VL["6 · Validate\nJSON Schema +\nsemantic checks"]
-    end
-
-    ID --> MG --> SC --> PJ --> VL
-
-    VL --> OUT["JSON Output\ncandidate profiles"]
-```
-
-### Identity Resolution
-
-```mermaid
-flowchart TD
-    EX["RawExtraction"] --> HAS_EMAIL{"Has email?"}
-
-    HAS_EMAIL -->|Yes| GMAIL{"Gmail alias?"}
-    GMAIL -->|"Yes: user+tag@gmail.com"| RESOLVE["Resolve → user@gmail.com"]
-    GMAIL -->|No| HASH["SHA-256 hash of\nnormalized email"]
-    RESOLVE --> HASH
-
-    HAS_EMAIL -->|No| HAS_PHONE{"Has name + phone?"}
-    HAS_PHONE -->|Yes| UUID_NP["UUID v5 from\nname:phone"]
-    HAS_PHONE -->|No| HAS_NAME{"Has name?"}
-    HAS_NAME -->|Yes| UUID_N["UUID v5 from\nname only\nlower confidence"]
-    HAS_NAME -->|No| UUID_U["UUID v5 from\nsource_id:timestamp\ncannot merge"]
-
-    HASH --> CID["candidate_id\n(16-char hex)"]
-    UUID_NP --> CID
-    UUID_N --> CID
-    UUID_U --> CID
-```
-
-### Normalization Detail
-
-```mermaid
-flowchart LR
-    subgraph Input["Raw Values"]
-        N["'DOE, JOHN'"]
-        E["'Jane.Smith+jobs@Gmail.com'"]
-        P["'(650) 555-1234 ext. 456'"]
-        D["'Present'"]
-        L["'San Francisco, CA'"]
-        S["'react.js'"]
-        U["'http://github.com/alice/'"]
-    end
-
-    subgraph Norm["Normalizers"]
-        NN["name.py\ncomma-reverse, title-case"]
-        EN["email.py\nlowercase, strip mailto"]
-        PN["phone.py\nE.164 via libphonenumber"]
-        DN["date_norm.py\nYYYY-MM, is_current"]
-        LN["location.py\nISO-3166 country codes"]
-        SN["skills.py\nalias → canonical"]
-        UN["url.py\nHTTPS, strip trailing /"]
-    end
-
-    subgraph Output["Normalized"]
-        NO["'John Doe'"]
-        EO["'jane.smith@gmail.com'"]
-        PO["'+16505551234'"]
-        DO["end=null, is_current=true"]
-        LO["city=San Francisco\nregion=CA, country=US"]
-        SO["'React'"]
-        UO["'https://github.com/alice'"]
-    end
-
-    N --> NN --> NO
-    E --> EN --> EO
-    P --> PN --> PO
-    D --> DN --> DO
-    L --> LN --> LO
-    S --> SN --> SO
-    U --> UN --> UO
-```
-
-### Merge & Conflict Resolution
-
-```mermaid
-flowchart TD
-    subgraph Group["Same candidate_id group"]
-        E1["RawExtraction\nCSV (priority 2)\nconfidence 0.85"]
-        E2["RawExtraction\nATS JSON (priority 1)\nconfidence 0.88"]
-        E3["RawExtraction\nGitHub (priority 3)\nconfidence 0.75"]
-    end
-
-    E1 & E2 & E3 --> MERGE["merge_extractions()"]
-
-    MERGE --> SCALAR["Scalar fields\n(name, headline, location)"]
-    MERGE --> LIST["List fields\n(emails, phones, skills)"]
-
-    SCALAR --> WIN["Highest priority wins\nATS > CSV > GitHub"]
-    WIN --> PROV["Losing values kept\nin provenance\nwith conflict=true"]
-
-    LIST --> UNION["Normalized union\nof all values"]
-    UNION --> DEDUP["Deduplicate by\nnormalized form"]
-
-    PROV --> CC["CanonicalCandidate"]
-    DEDUP --> CC
-```
-
-### Projection Engine
-
-```mermaid
-flowchart LR
-    CC["CanonicalCandidate\n(full internal record)"] --> PE["ProjectionEngine"]
-
-    YAML["YAML Config\nfields, renames,\nfilters, transforms"] --> PE
-
-    PE --> SELECT["Select fields\nfrom canonical"]
-    SELECT --> RENAME["Rename paths\nfull_name → candidate_name"]
-    RENAME --> FILTER["Filter arrays\nskills: confidence > 0.7"]
-    FILTER --> TRANSFORM["Apply transforms\npluck, round, map_range..."]
-    TRANSFORM --> MISSING["Missing value policy\nnull / omit / error"]
-    MISSING --> TOGGLE["Toggle provenance\nand confidence"]
-    TOGGLE --> OUT["Projected Output\n(JSON dict)"]
-```
-
-### Source Adapters
-
-| Adapter | Source Type | Base Confidence |
-|---|---|---|
-| `CSVAdapter` | Recruiter CSV | 0.85 |
-| `ATSJsonAdapter` | ATS JSON blob | 0.88 |
-| `GitHubAdapter` | GitHub public API | 0.75 |
-
-Adding a new source = write a new `SourceAdapter` subclass. Zero other changes.
-
-### Normalization
-
-| Field | Rule |
-|---|---|
-| Name | Title-case, comma-reversal, strip annotations |
-| Email | Lowercase, strip `mailto:`, angle brackets |
-| Phone | E.164 via Google libphonenumber (`phonenumbers`) |
-| Date | `YYYY-MM` format, `Present` → `is_current=True` |
-| Location | City/region/country, ISO-3166-1 alpha-2 country codes |
-| Skills | Alias lookup → canonical name via `resources/skills_taxonomy.json` |
-| URL | Force HTTPS, remove trailing slash |
-
-### Merge & Conflict Resolution
-
-Source priority (descending): ATS JSON → CSV → GitHub
-
-- **Scalar fields** (name, location, headline): highest-priority source wins. All values kept in provenance with `conflict=True` flag.
-- **List fields** (emails, phones, skills): union all, deduplicate by normalized form.
-- **Skills**: merge `sources[]`, take max confidence. GitHub language skills penalized by ×0.85.
-- **Experience**: deduplicate by `(company, title, start)`. Corroborated entries noted.
-
-### Confidence Formula
-
-```
-field_confidence = base_source_confidence × extraction_method_multiplier
-overall_confidence = weighted_avg(field_confidences)
-
-# Hard cap: missing email OR name → overall_confidence ≤ 0.50
-```
-
-### Projection Engine
-
-The projection layer is a config-driven view over the internal canonical record.
-Configure it via YAML without changing any code.
-
-```yaml
-# configs/ats_integration.yaml
-provenance: false
-missing_value_policy: "omit"   # null | omit | error
-
-fields:
-  - source: "full_name"
-    target: "candidate_name"
-    required: true
-  - source: "skills"
-    target: "tech_skills"
-    filter: "confidence > 0.7"
-    transform: "pluck:name"
-  - source: "years_experience"
-    target: "seniority"
-    transform: "map_range:[0,2]=Junior,[2,5]=Mid,[5,10]=Senior,[10,]=Staff"
-```
-
-Available transforms: `pluck`, `round`, `upper`, `lower`, `truncate`, `join`, `first`, `count`, `bool_from_path`, `map_range`
-
----
-
-## Output Format
-
-```json
-{
-  "run_id": "abc12345",
-  "run_at": "2024-01-15T10:30:00Z",
-  "pipeline_version": "1.0.0",
-  "candidates_total": 5,
-  "candidates": [
-    {
-      "candidate_id": "a1b2c3d4e5f6g7h8",
-      "full_name": "Jane Smith",
-      "emails": ["jane.smith@example.com"],
-      "phones": ["+14155550101"],
-      "location": { "city": "San Francisco", "region": "CA", "country": "US" },
-      "headline": "Full-stack engineer with 8 years of experience",
-      "skills": [
-        { "name": "Python", "confidence": 0.850, "sources": ["csv:recruiter_export.csv", "ats_json:ats_candidates.json"] }
-      ],
-      "overall_confidence": 0.847,
-      "provenance": [
-        {
-          "field": "full_name",
-          "source": "csv:recruiter_export.csv",
-          "method": "structured_field",
-          "raw_value": "Jane Smith",
-          "normalized_value": "Jane Smith",
-          "confidence": 0.850,
-          "conflict": false
-        }
-      ]
-    }
-  ]
-}
-```
-
----
-
-## Design Decisions
-
-**1. Provenance as a first-class data structure (not a log string)**  
-Every field's value is traceable to its exact source, extraction method, raw value before normalization, and whether it conflicted with another source. This makes the system auditable and debuggable.
-
-**2. "Wrong-but-confident is worse than honestly-empty"**  
-The system never invents values. Missing data → `null`. Unknown skills → preserved as-is with `is_known=false`. Unparseable dates → `null`. This is enforced everywhere in the normalizers.
-
-**3. Normalization before merge**  
-All fields are normalized before the merge step. This ensures deduplication works correctly — `(650) 555-1234` and `6505551234` both become `+16505551234` before comparison.
-
-**4. Projection as a view, not a mutation**  
-The canonical record is always complete. The projection layer produces a view over it at the last step. This means you can add 10 new projection configs without touching the core pipeline.
-
-**5. Adapter contract: never crash the pipeline**  
-All adapters catch their own exceptions. A missing file, invalid JSON, or network timeout logs a warning and returns an empty list. The run continues with whatever other sources are available.
-
----
-
-## Edge Cases Handled
-
-- Empty CSV / JSON files → warning, skip
-- Missing source files → warning, skip
-- Invalid JSON → warning, skip
-- Duplicate candidates across sources → merged by email hash
-- Gmail `+` aliases (`user+jobs@gmail.com` = `user@gmail.com`) → resolved
-- "DOE, JOHN" → "John Doe" (comma reversal)
-- "Present" / "Current" → `is_current=True`, `end=null`
-- Phone extensions (`ext. 456`) → stripped before E.164 parsing
-- Unknown skills → preserved as-is with `is_known=false`
-- GitHub rate limit → exponential backoff with jitter
-- GitHub org URLs → rejected (not a user profile)
-- Row with no name AND no email → skipped
-- Conflicting values between sources → higher-priority source wins, both logged in provenance
-
----
+The offline suite covers normalization, merging, pipeline integration, and the GitHub adapter with mocked HTTP. Run the live GitHub tests with `python -m pytest -m live` after setting `GITHUB_TOKEN`.
 
 ## Author
 
-**Akshay KS** — `akshayks1005@gmail.com`  
+**Akshay KS** · `akshayks1005@gmail.com`

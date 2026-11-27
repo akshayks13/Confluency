@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="469" viewBox="0 0 840 469" role="img" aria-labelledby="title desc">
+  <title id="title">Pipeline flow</title>
+  <desc id="desc">The stages are adapt, resolve identity, merge, score, project and validate. Schema errors and semantic warnings are recorded alongside emitted JSON.</desc>
+  <defs>
+    <style>
+      text { font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; fill: #102c36; }
+      .heading { font-size: 32px; font-weight: 750; letter-spacing: -.5px; }
+      .subtitle, .detail { font-size: 17px; fill: #385361; }
+      .label { font-size: 14px; font-weight: 700; letter-spacing: 1.15px; fill: #24635e; }
+      .card-title { font-size: 21px; font-weight: 700; }
+      .row-title { font-size: 19px; font-weight: 700; }
+      .table-text { font-size: 17px; }
+      .code { font: 15px ui-monospace, "SFMono-Regular", Consolas, monospace; }
+      .band-title { font-size: 20px; font-weight: 700; fill: #f4fffa; }
+      .band-detail { font-size: 16px; fill: #cce7e0; }
+      .line, .arrow { fill: none; stroke: #547e80; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .arrow { marker-end: url(#arrow); }
+    </style>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M1 1 L7 4 L1 7" fill="none" stroke="#547e80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="839" height="468" rx="20" fill="#f6faf9" stroke="#cbdcdd"/>
+  <rect x="32" y="28" width="32" height="4" rx="2" fill="#218576"/>
+  <text class="heading" x="32" y="68">Pipeline flow</text>
+  <text class="subtitle" x="32" y="96">The pipeline groups extractions, then builds and checks one output per group.</text>
+  <rect x="32" y="117" width="776" height="1" rx="0" fill="#d4e3e2"/>
+  <path class="arrow" d="M264 201 H304"/>
+  <path class="arrow" d="M536 201 H576"/>
+  <path class="arrow" d="M692 252 V283"/>
+  <path class="arrow" d="M576 334 H536"/>
+  <path class="arrow" d="M304 334 H264"/>
+  <path class="arrow" d="M148 385 V410"/>
+  <g aria-label="Adapt">
+    <rect x="32" y="150" width="232" height="102" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="label" x="50" y="173">01</text>
+    <text class="card-title" x="50" y="200">Adapt</text>
+    <text class="detail" x="50" y="224">Read each source</text>
+  </g>
+  <g aria-label="Resolve identity">
+    <rect x="304" y="150" width="232" height="102" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="label" x="322" y="173">02</text>
+    <text class="card-title" x="322" y="200">Resolve identity</text>
+    <text class="detail" x="322" y="224">Group by candidate ID</text>
+  </g>
+  <g aria-label="Merge">
+    <rect x="576" y="150" width="232" height="102" rx="12" fill="#eaf8f2" stroke="#abd6c5"/>
+    <text class="label" x="594" y="173">03</text>
+    <text class="card-title" x="594" y="200">Merge</text>
+    <text class="detail" x="594" y="224">Normalize and combine</text>
+  </g>
+  <g aria-label="Score">
+    <rect x="576" y="283" width="232" height="102" rx="12" fill="#eaf8f2" stroke="#abd6c5"/>
+    <text class="label" x="594" y="306">04</text>
+    <text class="card-title" x="594" y="333">Score</text>
+    <text class="detail" x="594" y="357">Weight field confidence</text>
+  </g>
+  <g aria-label="Project">
+    <rect x="304" y="283" width="232" height="102" rx="12" fill="#eef3fa" stroke="#c9d7ea"/>
+    <text class="label" x="322" y="306">05</text>
+    <text class="card-title" x="322" y="333">Project</text>
+    <text class="detail" x="322" y="357">Apply the output config</text>
+  </g>
+  <g aria-label="Validate">
+    <rect x="32" y="283" width="232" height="102" rx="12" fill="#eef3fa" stroke="#c9d7ea"/>
+    <text class="label" x="50" y="306">06</text>
+    <text class="card-title" x="50" y="333">Validate</text>
+    <text class="detail" x="50" y="357">Check the output</text>
+  </g>
+  <text class="row-title" x="148" y="434" text-anchor="middle">JSON output</text>
+</svg>

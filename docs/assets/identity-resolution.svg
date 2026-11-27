@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="618" viewBox="0 0 840 618" role="img" aria-labelledby="title desc">
+  <title id="title">Identity resolution</title>
+  <desc id="desc">Any shared normalized email links records, including Gmail plus aliases. If an extraction lacks email, a normalized name and phone can link to an unambiguous email group. Rows without usable contact details stay separate. Candidate IDs are generated with truncated SHA-256 or UUID v5.</desc>
+  <defs>
+    <style>
+      text { font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; fill: #102c36; }
+      .heading { font-size: 32px; font-weight: 750; letter-spacing: -.5px; }
+      .subtitle, .detail { font-size: 17px; fill: #385361; }
+      .label { font-size: 14px; font-weight: 700; letter-spacing: 1.15px; fill: #24635e; }
+      .card-title { font-size: 21px; font-weight: 700; }
+      .row-title { font-size: 19px; font-weight: 700; }
+      .table-text { font-size: 17px; }
+      .code { font: 15px ui-monospace, "SFMono-Regular", Consolas, monospace; }
+      .band-title { font-size: 20px; font-weight: 700; fill: #f4fffa; }
+      .band-detail { font-size: 16px; fill: #cce7e0; }
+      .line, .arrow { fill: none; stroke: #547e80; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .arrow { marker-end: url(#arrow); }
+    </style>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M1 1 L7 4 L1 7" fill="none" stroke="#547e80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="839" height="617" rx="20" fill="#f6faf9" stroke="#cbdcdd"/>
+  <rect x="32" y="28" width="32" height="4" rx="2" fill="#218576"/>
+  <text class="heading" x="32" y="68">Identity resolution</text>
+  <text class="subtitle" x="32" y="96">The pipeline links records by shared contact details and assigns one ID per group.</text>
+  <rect x="32" y="117" width="776" height="1" rx="0" fill="#d4e3e2"/>
+  <text class="label" x="32" y="151">IDENTITY EVIDENCE</text>
+  <text class="label" x="441" y="151">MATCHING RULE</text>
+  <path class="arrow" d="M370 211 H441"/>
+  <path class="arrow" d="M370 329 H441"/>
+  <path class="arrow" d="M370 447 H441"/>
+  <g aria-label="Shared email">
+    <rect x="32" y="166" width="338" height="90" rx="12" fill="#eaf8f2" stroke="#abd6c5"/>
+    <text class="card-title" x="50" y="196">Shared email</text>
+    <text class="detail" x="50" y="220">Compare all normalized emails</text>
+  </g>
+  <g aria-label="Combine matching records">
+    <rect x="441" y="166" width="367" height="90" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="459" y="196">Combine matching records</text>
+    <text class="detail" x="459" y="220">Ignore Gmail + tags when matching</text>
+  </g>
+  <g aria-label="Name and phone">
+    <rect x="32" y="284" width="338" height="90" rx="12" fill="#eef3fa" stroke="#c9d7ea"/>
+    <text class="card-title" x="50" y="314">Name and phone</text>
+    <text class="detail" x="50" y="338">Fallback for records without email</text>
+  </g>
+  <g aria-label="Use unambiguous matches">
+    <rect x="441" y="284" width="367" height="90" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="459" y="314">Use unambiguous matches</text>
+    <text class="detail" x="459" y="338">Keep distinct email groups separate</text>
+  </g>
+  <g aria-label="No usable contact match">
+    <rect x="32" y="402" width="338" height="90" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="50" y="432">No usable contact match</text>
+    <text class="detail" x="50" y="456">Name alone leaves records separate</text>
+  </g>
+  <g aria-label="Keep the source record">
+    <rect x="441" y="402" width="367" height="90" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+    <text class="card-title" x="459" y="432">Keep the source record</text>
+    <text class="detail" x="459" y="456">Use a source-local record key</text>
+  </g>
+  <rect x="32" y="524" width="776" height="70" rx="12" fill="#12363e" stroke="#12363e"/>
+  <text class="band-title" x="50" y="552">One candidate ID per group</text>
+  <text class="band-detail" x="50" y="575">16 hex characters from a SHA-256 email hash or UUID v5 fallback</text>
+</svg>

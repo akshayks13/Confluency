@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="598" viewBox="0 0 840 598" role="img" aria-labelledby="title desc">
+  <title id="title">Normalization examples</title>
+  <desc id="desc">Name: John Doe. Email: lowercase, preserving the plus tag. Phone: E.164 without the extension. Present: null end date with is_current true. Location: city, region and country code. Skill: React. URL: HTTPS without a trailing slash.</desc>
+  <defs>
+    <style>
+      text { font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; fill: #102c36; }
+      .heading { font-size: 32px; font-weight: 750; letter-spacing: -.5px; }
+      .subtitle, .detail { font-size: 17px; fill: #385361; }
+      .label { font-size: 14px; font-weight: 700; letter-spacing: 1.15px; fill: #24635e; }
+      .card-title { font-size: 21px; font-weight: 700; }
+      .row-title { font-size: 19px; font-weight: 700; }
+      .table-text { font-size: 17px; }
+      .code { font: 15px ui-monospace, "SFMono-Regular", Consolas, monospace; }
+      .band-title { font-size: 20px; font-weight: 700; fill: #f4fffa; }
+      .band-detail { font-size: 16px; fill: #cce7e0; }
+      .line, .arrow { fill: none; stroke: #547e80; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .arrow { marker-end: url(#arrow); }
+    </style>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M1 1 L7 4 L1 7" fill="none" stroke="#547e80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="839" height="597" rx="20" fill="#f6faf9" stroke="#cbdcdd"/>
+  <rect x="32" y="28" width="32" height="4" rx="2" fill="#218576"/>
+  <text class="heading" x="32" y="68">Normalization examples</text>
+  <text class="subtitle" x="32" y="96">Seven normalizers standardize values used in identity matching and merge.</text>
+  <rect x="32" y="117" width="776" height="1" rx="0" fill="#d4e3e2"/>
+  <rect x="32" y="145" width="776" height="395" rx="12" fill="#ffffff" stroke="#cbdcdd"/>
+  <text class="label" x="50" y="174">FIELD</text>
+  <text class="label" x="185" y="174">RAW VALUE</text>
+  <text class="label" x="484" y="174">NORMALIZED VALUE</text>
+  <rect x="33" y="188" width="774" height="49" rx="0" fill="#edf7f3"/>
+  <text class="row-title" x="50" y="218">Name</text>
+  <text class="code" x="185" y="218">DOE, JOHN</text>
+  <path class="arrow" d="M435 212 H459"/>
+  <text class="code" x="484" y="218">John Doe</text>
+  <text class="row-title" x="50" y="267">Email</text>
+  <text class="code" x="185" y="267">Jane.Smith+jobs@Gmail.com</text>
+  <path class="arrow" d="M435 261 H459"/>
+  <text class="code" x="484" y="267">jane.smith+jobs@gmail.com</text>
+  <rect x="33" y="286" width="774" height="49" rx="0" fill="#edf7f3"/>
+  <text class="row-title" x="50" y="316">Phone</text>
+  <text class="code" x="185" y="316">(415) 555-0101 ext. 456</text>
+  <path class="arrow" d="M435 310 H459"/>
+  <text class="code" x="484" y="316">+14155550101</text>
+  <text class="row-title" x="50" y="365">Date</text>
+  <text class="code" x="185" y="365">Present</text>
+  <path class="arrow" d="M435 359 H459"/>
+  <text class="code" x="484" y="365">end = null, is_current = true</text>
+  <rect x="33" y="384" width="774" height="49" rx="0" fill="#edf7f3"/>
+  <text class="row-title" x="50" y="414">Location</text>
+  <text class="code" x="185" y="414">San Francisco, CA</text>
+  <path class="arrow" d="M435 408 H459"/>
+  <text class="code" x="484" y="414">San Francisco / CA / US</text>
+  <text class="row-title" x="50" y="463">Skill</text>
+  <text class="code" x="185" y="463">react.js</text>
+  <path class="arrow" d="M435 457 H459"/>
+  <text class="code" x="484" y="463">React</text>
+  <rect x="33" y="482" width="774" height="49" rx="0" fill="#edf7f3"/>
+  <text class="row-title" x="50" y="512">URL</text>
+  <text class="code" x="185" y="512">http://github.com/alice/</text>
+  <path class="arrow" d="M435 506 H459"/>
+  <text class="code" x="484" y="512">https://github.com/alice</text>
+  <text class="detail" x="32" y="571">Gmail + tags are stripped for identity matching. The normalized email retains them.</text>
+</svg>
