@@ -194,3 +194,192 @@ def test_fallback_validators_handle_bad_types(monkeypatch):
     assert any("country" in message for message in errors)
     assert any("sources" in message for message in errors)
     assert schema_validator.semantic_validate(record) == []
+
+
+
+@pytest.mark.parametrize("flag", ["--output", "--log-file"])
+def test_cli_rejects_writing_to_an_input_alias(tmp_path, flag):
+    source = tmp_path / "source.csv"
+    original = "name,email\nAda Example,ada@example.com\n"
+    source.write_text(original)
+    alias = tmp_path / "same-file"
+    alias.hardlink_to(source)
+
+    process = run_cli("--csv", source, flag, alias)
+
+    assert process.returncode == 1
+    assert "would overwrite" in process.stderr
+    assert source.read_text() == original
+
+
+def test_cli_preserves_existing_export_when_replace_fails(monkeypatch, tmp_path):
+    from transformer.cli import _write_output
+
+    path = tmp_path / "existing.json"
+    path.write_text('{"original": true}')
+
+    def fail_to_replace(self, target):
+        raise OSError("simulated write failure")
+
+    monkeypatch.setattr(Path, "replace", fail_to_replace)
+    with pytest.raises(OSError, match="simulated write failure"):
+        _write_output(path, '{"different": true}')
+
+    assert json.loads(path.read_text()) == {"original": True}
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize(("flag", "contents", "message"), [
+    ("--csv", "name,email\nAda Example,ada@example.com\nBad,wrong,extra\n", "extra columns"),
+    ("--ats", '[{"name": "Ada Example", "email": "ada@example.com"}, null]', "must be objects"),
+])
+def test_invalid_rows_are_reported_without_losing_valid_rows(tmp_path, flag, contents, message):
+    source = tmp_path / "source"
+    source.write_text(contents)
+    process = run_cli(flag, source)
+
+    result = json.loads(process.stdout)
+    assert process.returncode == 1
+    assert [candidate["full_name"] for candidate in result["candidates"]] == ["Ada Example"]
+    assert any(message in error for error in result["source_errors"].values())
+
+
+def test_ats_rejects_nonstandard_json_constants(tmp_path):
+    path = tmp_path / "source.json"
+    path.write_text('{"name": "Ada Example", "yearsExperience": NaN}')
+
+    result = Pipeline([ATSJsonAdapter(str(path))]).run()
+
+    assert result.candidates_total == 0
+    assert result.source_errors == {"ats_json:source.json": "JSON parse error"}
+
+
+def test_invalid_adapter_record_preserves_other_candidates():
+    from transformer.adapters import SourceAdapter
+
+    valid = make_extraction("custom:source", "custom", "Ada Example",
+                            ["ada@example.com"], base_confidence=.8)
+
+    class MixedAdapter(SourceAdapter):
+        def extract(self):
+            return [None, valid]
+
+    result = Pipeline([MixedAdapter()]).run()
+
+    assert [candidate["full_name"] for candidate in result.candidates] == ["Ada Example"]
+    assert result.source_errors == {"unknown:1": "Adapter returned an invalid candidate record"}
+
+
+def test_bio_only_email_does_not_link_github_candidate(monkeypatch):
+    from transformer.adapters import GitHubAdapter
+
+    adapter = GitHubAdapter("https://github.com/sample-name")
+    profile = {"name": "Developer Example", "bio": "Press inquiries: press@example.com"}
+    monkeypatch.setattr(adapter, "_fetch_user_profile", lambda: profile)
+    monkeypatch.setattr(adapter, "_fetch_languages", dict)
+
+    ats = make_extraction("ats:one", "ats_json", "Press Contact", ["press@example.com"])
+    [github] = adapter.extract()
+
+    assert github.emails == ["press@example.com"]
+    assert len(resolve_identity([ats, github])) == 2
+
+    profile["email"] = "press@example.com"
+    assert len(resolve_identity([ats, *adapter.extract()])) == 1
+
+
+@pytest.mark.parametrize("rule", ["map_range:[0,2]=Junior,[broken]", "map_range:[3,2]=Invalid", "round:bad", "truncate:"])
+def test_malformed_transform_is_rejected_on_config_load(tmp_path, rule):
+    config = tmp_path / "broken.yaml"
+    config.write_text(f'fields:\n  - source: years_experience\n    transform: "{rule}"\n')
+    with pytest.raises(ConfigValidationError, match="Invalid transform"):
+        load_projection_config(str(config))
+
+
+def test_candidate_id_is_protected_after_config_edit():
+    config = ProjectionConfig()
+    engine = ProjectionEngine(config)
+    config.fields.append(FieldSpec("full_name", "candidate_id"))
+
+    with pytest.raises(ConfigValidationError, match="reserved"):
+        engine.project(CanonicalCandidate(candidate_id="canonical", full_name="Ada Example"))
+
+
+def test_explicit_projection_wins_over_auto_metadata():
+    candidate = CanonicalCandidate(overall_confidence=0.846)
+    rounded = FieldSpec("overall_confidence", "overall_confidence", transform="round:1")
+    config = ProjectionConfig(fields=[rounded])
+    assert ProjectionEngine(config).project(candidate)["overall_confidence"] == 0.8
+
+    config.fields = [FieldSpec("years_experience", "overall_confidence", missing_policy="omit")]
+    assert "overall_confidence" not in ProjectionEngine(config).project(candidate)
+
+
+def test_invalid_json_record_is_reported_and_other_records_are_exported(tmp_path):
+    source = tmp_path / "source.csv"
+    source.write_text("name,email\nAda,ada@example.com\nNaN,other@example.com\n")
+    config = tmp_path / "output.yaml"
+    config.write_text('fields:\n  - source: full_name\n    target: metric\n    transform: "round:2"\n')
+
+    process = run_cli("--csv", source, "--config", config)
+
+    def reject_non_json(value):
+        raise ValueError(f"Invalid JSON constant: {value}")
+
+    result = json.loads(process.stdout, parse_constant=reject_non_json)
+    assert process.returncode == 1
+    assert [item["metric"] for item in result["candidates"]] == ["Ada"]
+    assert result["candidates_failed"] == 1
+    assert any("invalid JSON" in message for errors in result["validation_summary"]["errors"].values()
+               for message in errors)
+
+
+def test_fallback_checks_default_field_types_and_rejects_unavailable_custom_schema(monkeypatch):
+    monkeypatch.setattr(schema_validator, "_JSONSCHEMA_AVAILABLE", False)
+    assert schema_validator.validate_output({"candidate_id": "valid"})[0]
+
+    valid, errors = schema_validator.validate_output({
+        "candidate_id": "field-types",
+        "overall_confidence": None,
+        "years_experience": True,
+        "pipeline_version": 1,
+        "provenance": [{"field": "name", "source": "csv", "method": "api", "conflict": 1}],
+    })
+    assert not valid
+    assert {error.split("]")[0] for error in errors} == {
+        "[overall_confidence", "[years_experience", "[pipeline_version", "[provenance.0.conflict",
+    }
+    assert not schema_validator.validate_output(
+        {"candidate_id": "valid"}, schema={"required": ["custom_field"]}
+    )[0]
+
+
+@pytest.mark.parametrize("score", [float("nan"), float("inf"), float("-inf")])
+def test_validation_rejects_nonfinite_numbers(score):
+    valid, errors = schema_validator.validate_output({
+        "candidate_id": "record", "overall_confidence": score,
+    })
+    assert not valid
+    assert errors[0].startswith("[overall_confidence]")
+
+
+def test_location_conflict_compares_city_region_and_country():
+    ats = make_extraction("ats:one", "ats_json", location_raw="Bristol, UK")
+    csv = make_extraction("csv:one", "csv", location_raw="Bristol, GB, Region unavailable")
+    record = merge_extractions("bristol", [ats, csv])
+
+    assert record.location.country == "GB"
+    assert [entry.source for entry in record.conflicts()] == ["csv:one"]
+
+
+def test_duplicate_job_preserves_missing_details_from_other_sources():
+    job = {"company": "Example Co", "title": "Engineer", "start": "2020-01"}
+    ats = make_extraction("ats:one", "ats_json", experience=[job])
+    csv = make_extraction("csv:one", "csv", experience=[
+        {**job, "end": "2021-12", "summary": "Worked on reporting."},
+    ])
+
+    [experience] = merge_extractions("example", [ats, csv]).experience
+
+    assert experience.end == "2021-12"
+    assert experience.summary == "Worked on reporting."

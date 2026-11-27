@@ -19,6 +19,8 @@ _EMAIL_RE = re.compile(r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}")
 _MAILTO_RE = re.compile(r"^mailto:", re.IGNORECASE)
 _ANGLE_RE = re.compile(r"^<(.+)>$")
 _DOMAIN_LABEL = re.compile(r"[^\W_](?:[\w-]*[^\W_])?", re.UNICODE)
+_LOCAL_ATOM = re.compile(r"[\w.!#$%&'*+/=?^`{|}~-]+")
+_QUOTED_LOCAL = re.compile(r'"(?:[^"\\]|\\.)+"')
 
 
 def normalize_email(raw: Optional[str]) -> Tuple[Optional[str], float]:
@@ -46,8 +48,11 @@ def normalize_email(raw: Optional[str]) -> Tuple[Optional[str], float]:
     ):
         return None, 0.0
 
-    # Check for double dots in local part (invalid)
-    if ".." in local or local.startswith(".") or local.endswith("."):
+    if any(ord(char) < 32 or ord(char) == 127 for char in local):
+        return None, 0.0
+    if not _QUOTED_LOCAL.fullmatch(local) and (
+        not _LOCAL_ATOM.fullmatch(local) or ".." in local or local.startswith(".") or local.endswith(".")
+    ):
         return None, 0.0
 
     normalized = f"{local.lower()}@{domain.lower()}"
@@ -80,7 +85,7 @@ def is_gmail_alias(email: str) -> bool:
     if not email:
         return False
     local, _, domain = email.partition("@")
-    return domain.lower() in ("gmail.com", "googlemail.com") and "+" in local
+    return domain.lower() in ("gmail.com", "googlemail.com") and "+" in local and not local.startswith(("+", '"'))
 
 
 def gmail_base_address(email: str) -> str:

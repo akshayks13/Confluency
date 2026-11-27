@@ -91,14 +91,14 @@ class CSVAdapter(SourceAdapter):
 
             for row_num, row in enumerate(reader, start=2):
                 if None in row:  # Extra columns indicate a shifted or malformed row.
-                    self._warn("Skipping CSV row with extra columns", row=row_num)
+                    self._report_failure("CSV rows have extra columns", row=row_num)
                     continue
                 extraction = self._parse_row(row, col_map, row_num)
                 if extraction:
                     results.append(extraction)
 
         except csv.Error as exc:
-            self._fail("CSV parse error", error=exc)
+            self._report_failure("CSV parse error", error=exc)
 
         self._info("Extraction complete", candidates_found=len(results))
         return results

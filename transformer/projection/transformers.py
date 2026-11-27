@@ -10,6 +10,8 @@ Transform spec format: "name:arg1:arg2" (colon-separated)
 from __future__ import annotations
 
 import re
+from functools import lru_cache
+from math import inf, isfinite
 from typing import Any, Callable, Dict
 
 from transformer.models.canonical import ConfigValidationError
@@ -27,8 +29,18 @@ def register(name: str):
     return decorator
 
 
-def is_registered(transform_spec: str) -> bool:
-    return transform_spec.split(":", 1)[0].strip() in _REGISTRY
+def validate_transform_spec(transform_spec: str) -> None:
+    name, _, args = transform_spec.partition(":")
+    name = name.strip()
+    if name not in _REGISTRY:
+        raise ConfigValidationError(f"Unknown transform: {name!r}")
+    if name == "map_range":
+        _parse_ranges(args)
+    elif name in ("round", "truncate"):
+        try:
+            int(args)
+        except ValueError as exc:
+            raise ConfigValidationError(f"{name} requires an integer argument") from exc
 
 
 def apply_transform(transform_spec: str, value: Any) -> Any:
@@ -151,18 +163,30 @@ def map_range(value: Any, args: str) -> Any:
     Map a numeric value to a label based on ranges.
     transform: "map_range:[0,2]=Junior,[2,5]=Mid,[5,10]=Senior,[10,]=Staff"
     """
+    ranges = _parse_ranges(args)
     try:
         num = float(value)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         return value
 
+    for low, high, label in ranges:
+        if low <= num < high:
+            return label
+    return str(value)
+
+
+@lru_cache(maxsize=64)
+def _parse_ranges(args: str) -> tuple[tuple[float, float, str], ...]:
     # Separator commas precede another range, while bound commas are inside brackets.
+    ranges = []
     for spec in re.split(r",\s*(?=\[)", args):
         match = _RANGE.fullmatch(spec.strip())
         if match is None:
             raise ConfigValidationError(f"Invalid range rule: {spec!r}")
         low, high, label = match.groups()
-        if float(low) <= num < (float(high) if high else float("inf")):
-            return label.strip()
-
-    return str(value)
+        lower = float(low)
+        upper = float(high) if high else inf
+        if not isfinite(lower) or (high and not isfinite(upper)) or lower >= upper:
+            raise ConfigValidationError(f"Invalid bounds in range rule: {spec!r}")
+        ranges.append((lower, upper, label.strip()))
+    return tuple(ranges)

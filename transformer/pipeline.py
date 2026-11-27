@@ -62,7 +62,7 @@ class PipelineResult:
         }
 
     def to_json(self, indent: int | None = 2) -> str:
-        return json.dumps(self.to_dict(), indent=indent, default=str)
+        return json.dumps(self.to_dict(), indent=indent, default=str, allow_nan=False)
 
 
 class Pipeline:
@@ -104,9 +104,15 @@ class Pipeline:
                     adapter.source_type,
                     len(extractions),
                 )
-                all_extractions.extend(extractions)
                 if adapter.failure:
                     source_errors[source] = adapter.failure
+                for extraction in extractions:
+                    if _has_identity_fields(extraction):
+                        all_extractions.append(extraction)
+                    else:
+                        message = "Adapter returned an invalid candidate record"
+                        source_errors.setdefault(source, message)
+                        logger.error("stage=extract | source=%s | %s", source, message)
             except Exception as e:
                 source_errors[source] = str(e)
                 logger.error(
@@ -157,6 +163,10 @@ class Pipeline:
 
                 # Stage 5: Project
                 projected = self.engine.project(candidate)
+                try:
+                    json.dumps(projected, default=str, allow_nan=False)
+                except (TypeError, ValueError) as exc:
+                    raise ProjectionValidationError(f"Projection produced invalid JSON: {exc}") from exc
 
                 # Stage 6: Validate
                 _, schema_errors = validate_output(projected)
@@ -187,6 +197,7 @@ class Pipeline:
                 logger.error("stage=project | candidate_id=%s | error=%s", candidate_id, e)
             except Exception as e:
                 candidates_failed += 1
+                validation_errors[candidate_id] = [str(e) or type(e).__name__]
                 logger.error(
                     "stage=pipeline | candidate_id=%s | FAILED | error=%s",
                     candidate_id,
@@ -200,7 +211,6 @@ class Pipeline:
             len(output_records),
             candidates_failed,
         )
-
         return PipelineResult(
             candidates=output_records,
             run_id=run_id,
@@ -212,3 +222,13 @@ class Pipeline:
             validation_errors=validation_errors,
             source_errors=source_errors,
         )
+
+
+def _has_identity_fields(extraction: object) -> bool:
+    return (
+        isinstance(extraction, RawExtraction)
+        and isinstance(extraction.emails, (list, tuple))
+        and isinstance(extraction.phones, (list, tuple))
+        and (extraction.identity_emails is None or isinstance(extraction.identity_emails, (list, tuple)))
+        and isinstance(extraction.extracted_at, datetime)
+    )

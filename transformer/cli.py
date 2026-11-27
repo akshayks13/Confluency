@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import argparse
 import logging
+import stat
 import sys
+import tempfile
 from pathlib import Path
 from typing import List, Optional
 
@@ -144,9 +146,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        setup_logging(args.log_level, args.log_file)
-    except OSError as exc:
-        print(f"Error opening log file: {exc}", file=sys.stderr)
+        input_paths = [Path(value).resolve() for value in (args.csv, args.ats, args.config) if value]
+        log_path = _resolve_write_path(args.log_file, input_paths, "Log file")
+        output_path = _resolve_write_path(
+            args.output, [*input_paths, log_path] if log_path else input_paths, "Output file"
+        )
+        setup_logging(args.log_level, str(log_path) if log_path else None)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"Error preparing file paths: {exc}", file=sys.stderr)
         return 1
 
     # --- Build adapters ---
@@ -195,14 +202,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     indent = 2 if args.pretty else None
     output_json = result.to_json(indent=indent)
 
-    if args.output:
-        out_path = Path(args.output)
+    if output_path:
         try:
-            out_path.write_text(output_json, encoding="utf-8")
+            _write_output(output_path, output_json)
         except OSError as exc:
             print(f"Error writing output: {exc}", file=sys.stderr)
             return 1
-        print(f"Output written to: {out_path}", file=sys.stderr)
+        print(f"Output written to: {args.output}", file=sys.stderr)
     else:
         print(output_json)
 
@@ -211,6 +217,46 @@ def main(argv: Optional[List[str]] = None) -> int:
         _print_summary(result)
 
     return int(bool(result.source_errors or result.candidates_failed or result.validation_errors))
+
+
+def _resolve_write_path(value: str | None, protected: list[Path], label: str) -> Path | None:
+    if not value:
+        return None
+    path = Path(value).resolve()
+    for other in protected:
+        if path == other:
+            raise ValueError(f"{label} would overwrite {other}")
+        try:
+            aliased = path.samefile(other)
+        except FileNotFoundError:
+            continue
+        if aliased:
+            raise ValueError(f"{label} would overwrite {other}")
+    return path
+
+
+def _write_output(path: Path, contents: str) -> None:
+    """Replace an export only after its full contents have been written."""
+    try:
+        current_mode = path.stat().st_mode
+    except FileNotFoundError:
+        current_mode = None
+    if current_mode is not None and not stat.S_ISREG(current_mode):
+        raise OSError(f"Expected a regular output file: {path}")
+
+    pending = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, prefix=".confluency-", delete=False
+        ) as stream:
+            pending = Path(stream.name)
+            stream.write(contents)
+        if current_mode is not None:
+            pending.chmod(stat.S_IMODE(current_mode) & 0o777)
+        pending.replace(path)
+    finally:
+        if pending is not None:
+            pending.unlink(missing_ok=True)
 
 
 def _print_summary(result) -> None:
@@ -223,7 +269,7 @@ def _print_summary(result) -> None:
     print(f"  Source Errors   : {len(result.source_errors)}", file=sys.stderr)
     print(f"  Candidates      : {result.candidates_total}", file=sys.stderr)
     print(f"  Failed          : {result.candidates_failed}", file=sys.stderr)
-    print(f"  Schema Errors   : {len(result.validation_errors)}", file=sys.stderr)
+    print(f"  Validation Errors: {len(result.validation_errors)}", file=sys.stderr)
     print(f"  Semantic Warns  : {len(result.validation_warnings)}", file=sys.stderr)
 
     if result.candidates:

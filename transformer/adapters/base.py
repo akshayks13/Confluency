@@ -50,9 +50,12 @@ class SourceAdapter(ABC):
         )
 
     def _fail(self, message: str, **context) -> List[RawExtraction]:
+        self._report_failure(message, **context)
+        return []
+
+    def _report_failure(self, message: str, **context) -> None:
         self.failure = message
         self._warn(message, **context)
-        return []
 
     def _info(self, message: str, **context) -> None:
         logger.info(

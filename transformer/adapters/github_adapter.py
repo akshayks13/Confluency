@@ -188,6 +188,8 @@ class GitHubAdapter(SourceAdapter):
             links=links,
             warnings=warnings,
             record_key=self.username.lower(),
+            # Other addresses in free text may belong to someone else.
+            identity_emails=[profile_email] if profile_email else [],
         )
 
     def _get(self, url: str, params: Optional[dict] = None):

@@ -26,7 +26,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Sequence
 
 try:
     import yaml
@@ -36,7 +36,7 @@ except ImportError:
     _YAML_AVAILABLE = False
 
 from transformer.models.canonical import ConfigValidationError
-from transformer.projection.transformers import is_registered
+from transformer.projection.transformers import validate_transform_spec
 
 logger = logging.getLogger(__name__)
 
@@ -196,7 +196,7 @@ def _parse_yaml_scalar(value: str) -> Any:
     return value
 
 
-def validate_field_specs(fields: List[FieldSpec]) -> None:
+def validate_field_specs(fields: Sequence[FieldSpec]) -> None:
     targets: set[str] = set()
     for spec in fields:
         if not isinstance(spec.source, str) or not _SOURCE_PATH.fullmatch(spec.source):
@@ -223,10 +223,13 @@ def validate_field_specs(fields: List[FieldSpec]) -> None:
         ):
             raise ConfigValidationError(f"Invalid filter {spec.filter!r} for {spec.source}")
 
-        if spec.transform is not None and (
-            not isinstance(spec.transform, str) or not is_registered(spec.transform)
-        ):
-            raise ConfigValidationError(f"Invalid transform {spec.transform!r} for {spec.source}")
+        if spec.transform is not None:
+            if not isinstance(spec.transform, str):
+                raise ConfigValidationError(f"Invalid transform {spec.transform!r} for {spec.source}")
+            try:
+                validate_transform_spec(spec.transform)
+            except ConfigValidationError as exc:
+                raise ConfigValidationError(f"Invalid transform for {spec.source}: {exc}") from exc
 
         if spec.missing_policy is not None and spec.missing_policy not in ("null", "omit", "error"):
             raise ConfigValidationError(f"Invalid missing policy {spec.missing_policy!r} for {spec.source}")

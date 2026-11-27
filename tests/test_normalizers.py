@@ -60,6 +60,10 @@ class TestNameNormalizer:
 # ---------------------------------------------------------------------------
 
 class TestEmailNormalizer:
+    def test_local_part_rejects_address_syntax_characters(self):
+        assert normalize_email("[[staff]]@example.com")[0] is None
+        assert normalize_email("development+team@example.com")[0] == "development+team@example.com"
+
     def test_rejects_multiple_at_signs_and_internal_whitespace(self):
         assert normalize_email("first@second@example.com")[0] is None
         assert normalize_email("first last@example.com")[0] is None
@@ -141,6 +145,11 @@ class TestPhoneNormalizer:
 # ---------------------------------------------------------------------------
 
 class TestDateNormalizer:
+    def test_year_zero_is_invalid_and_year_only_matches_year_month(self):
+        assert normalize_date("0000-01")[0] is None
+        assert normalize_date("Jan 0000")[0] is None
+        assert normalize_date("1949")[0] == "1949"
+
     def test_validates_iso_day_before_returning_month(self):
         assert normalize_date("2024-02-29")[0] == "2024-02"
         assert normalize_date("2025-02-29")[0] is None
@@ -281,6 +290,10 @@ class TestSkillsNormalizer:
 # ---------------------------------------------------------------------------
 
 class TestURLNormalizer:
+    def test_rejects_malformed_domain_labels(self):
+        assert normalize_url("https://example..com")[0] is None
+        assert normalize_url("https://-example.com")[0] is None
+
     def test_platform_name_in_path_does_not_set_platform(self):
         assert classify_url("https://example.com/github.com/alice") == "other"
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 from typing import List, Optional, Tuple
+from unicodedata import decimal
 
 try:
     import phonenumbers
@@ -58,7 +59,7 @@ def normalize_phone(
         # Fallback: preserve explicit international prefixes. Without the
         # library we cannot validate country-specific numbering plans, but we
         # can avoid turning "+44..." or "+91..." into a US number.
-        digits = "".join(_DIGIT_RE.findall(phone))
+        digits = "".join(str(decimal(digit)) for digit in _DIGIT_RE.findall(phone))
         if not 7 <= len(digits) <= 15:
             return None, 0.0
 

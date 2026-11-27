@@ -34,6 +34,8 @@ from transformer.normalizers.url import normalize_url, classify_url
 from transformer.normalizers.date_norm import normalize_date, normalize_date_range, normalize_years_experience
 
 logger = logging.getLogger(__name__)
+_ScalarOptions = Dict[str, List[Tuple[Any, float, ProvenanceEntry]]]
+
 
 def merge_extractions(
     candidate_id: str,
@@ -58,7 +60,7 @@ def merge_extractions(
     all_phones: set[str] = set()
     all_skills: Dict[str, List[Any]] = {}              # canonical → [aliases, max_conf, sources]
 
-    scalar_candidates: Dict[str, List[Tuple[Any, float, str]]] = {}
+    scalar_candidates: _ScalarOptions = {}
 
     for extraction in extractions_sorted:
         src_priority = max(0.0, min(extraction.base_confidence, 1.0))
@@ -102,27 +104,27 @@ def merge_extractions(
             norm_name, conf = normalize_name(extraction.full_name)
             if norm_name:
                 field_conf = conf * src_priority
-                _add_scalar(scalar_candidates, "full_name", norm_name, field_conf, source_id)
-                provenance.append(_prov("full_name", source_id, "structured_field", extraction.full_name, norm_name, field_conf, now))
+                _add_scalar(scalar_candidates, provenance, "full_name", norm_name,
+                            extraction.full_name, field_conf, extraction)
 
         # ---- Scalar: location ----
         if extraction.location_raw:
             loc, conf = normalize_location(extraction.location_raw)
             if not loc.is_empty():
                 field_conf = conf * src_priority
-                _add_scalar(scalar_candidates, "location", loc, field_conf, source_id)
-                provenance.append(_prov("location", source_id, "structured_field", extraction.location_raw, _loc_str(loc), field_conf, now))
+                _add_scalar(scalar_candidates, provenance, "location", loc,
+                            extraction.location_raw, field_conf, extraction)
 
         # ---- Scalar: headline ----
         if extraction.headline and (hl := extraction.headline.strip()[:200]):
             field_conf = 0.7 * src_priority
-            _add_scalar(scalar_candidates, "headline", hl, field_conf, source_id)
-            provenance.append(_prov("headline", source_id, "structured_field", extraction.headline, hl, field_conf, now))
+            _add_scalar(scalar_candidates, provenance, "headline", hl,
+                        extraction.headline, field_conf, extraction)
 
         years = normalize_years_experience(extraction.years_experience)
         if years is not None:
-            _add_scalar(scalar_candidates, "years_experience", years, src_priority, source_id)
-            provenance.append(_prov("years_experience", source_id, "structured_field", extraction.years_experience, years, src_priority, now))
+            _add_scalar(scalar_candidates, provenance, "years_experience", years,
+                        extraction.years_experience, src_priority, extraction)
 
         # ---- Experience ----
         for exp in extraction.experience:
@@ -157,10 +159,10 @@ def merge_extractions(
                     candidate.links.other.append(norm_url)
 
     # --- Resolve scalar conflicts and assign winning values ---
-    candidate.full_name = _resolve_scalar(scalar_candidates, "full_name", provenance)
-    candidate.location = _resolve_scalar(scalar_candidates, "location", provenance)
-    candidate.headline = _resolve_scalar(scalar_candidates, "headline", provenance)
-    candidate.years_experience = _resolve_scalar(scalar_candidates, "years_experience", provenance)
+    candidate.full_name = _resolve_scalar(scalar_candidates, "full_name")
+    candidate.location = _resolve_scalar(scalar_candidates, "location")
+    candidate.headline = _resolve_scalar(scalar_candidates, "headline")
+    candidate.years_experience = _resolve_scalar(scalar_candidates, "years_experience")
 
     # --- Assign multi-value fields ---
     candidate.emails = sorted(all_emails)
@@ -207,39 +209,46 @@ def _prov(
 
 
 def _add_scalar(
-    candidates: Dict[str, List], field: str,
-    value: Any, confidence: float, source_id: str,
+    candidates: _ScalarOptions,
+    provenance: List[ProvenanceEntry],
+    field: str,
+    value: Any,
+    raw: Any,
+    confidence: float,
+    extraction: RawExtraction,
 ) -> None:
-    if field not in candidates:
-        candidates[field] = []
-    candidates[field].append((value, confidence, source_id))
+    normalized = value
+    if isinstance(value, Location):
+        normalized = ", ".join(part for part in _comparison_value(value) if part)
+    entry = _prov(
+        field, extraction.source_id, "structured_field", raw, normalized, confidence, extraction.extracted_at
+    )
+    candidates.setdefault(field, []).append((value, confidence, entry))
+    provenance.append(entry)
 
 
 def _resolve_scalar(
-    candidates: Dict[str, List],
+    candidates: _ScalarOptions,
     field: str,
-    provenance: List[ProvenanceEntry],
 ) -> Optional[Any]:
     """
     Pick the highest-confidence value for a scalar field.
-    Mark all others as conflicts in provenance.
+    Flag differing values in provenance.
     """
     options = candidates.get(field, [])
     if not options:
         return None
 
-    winner_value, _, winner_source = max(options, key=lambda option: option[1])
-    winner_normalized = _loc_str(winner_value) if isinstance(winner_value, Location) else winner_value
-
-    if len(options) > 1:
-        for pentry in provenance:
-            if pentry.field == field and pentry.normalized_value != winner_normalized:
-                pentry.conflict = True
-                pentry.conflict_resolution = f"source_priority:{winner_source}_wins"
-                logger.info(
-                    "conflict_resolved | field=%s | winner=%s | loser=%s",
-                    field, winner_source, pentry.source,
-                )
+    winner_value, _, winner = max(options, key=lambda option: option[1])
+    winner_key = _comparison_value(winner_value)
+    for value, _, entry in options:
+        if _comparison_value(value) != winner_key:
+            entry.conflict = True
+            entry.conflict_resolution = f"source_priority:{winner.source}_wins"
+            logger.info(
+                "conflict_resolved | field=%s | winner=%s | loser=%s",
+                field, winner.source, entry.source,
+            )
 
     return winner_value
 
@@ -276,11 +285,16 @@ def _parse_education_entry(edu: dict, source_id: str) -> Optional[EducationEntry
         return None
 
     end_year = edu.get("end_year")
+    if isinstance(end_year, bool) or (isinstance(end_year, float) and not end_year.is_integer()):
+        end_year = None
     if end_year is not None:
         try:
             end_year = int(end_year)
         except (ValueError, TypeError, OverflowError):
             end_year = None
+        else:
+            if not 1 <= end_year <= 9999:
+                end_year = None
 
     return EducationEntry(
         institution=institution,
@@ -306,6 +320,10 @@ def _dedup_add_experience(
             # Corroboration — update source list
             if new_entry.source not in ex.source.split(","):
                 ex.source += f",{new_entry.source}"
+            if ex.summary is None:
+                ex.summary = new_entry.summary
+            if not ex.is_current and ex.end is None:
+                ex.end = new_entry.end
             return existing
     existing.append(new_entry)
     return existing
@@ -326,6 +344,7 @@ def _dedup_add_education(
     return existing
 
 
-def _loc_str(loc: Location) -> str:
-    parts = [loc.city, loc.region, loc.country]
-    return ", ".join(p for p in parts if p)
+def _comparison_value(value: Any) -> Any:
+    if isinstance(value, Location):
+        return value.city, value.region, value.country
+    return value

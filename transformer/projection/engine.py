@@ -55,14 +55,19 @@ class ProjectionEngine:
         Project a canonical candidate into an output dict.
         Raises ProjectionValidationError if required fields are missing.
         """
-        if self.config.output_all_fields:
+        fields = tuple(self.config.fields)
+        validate_field_specs(fields)
+        if not fields:
             return self._project_full(candidate)
 
         # candidate_id is always emitted — it is the identity key for all downstream systems
         output: Dict[str, Any] = {"candidate_id": candidate.candidate_id}
         errors: List[str] = []
+        explicit_targets = set()
 
-        for spec in self.config.fields:
+        for spec in fields:
+            target = spec.target or spec.source
+            explicit_targets.add(target.split(".", 1)[0])
             try:
                 value = self._resolve_path(candidate, spec.source)
                 value = self._apply_filter(value, spec.filter)
@@ -75,7 +80,6 @@ class ProjectionEngine:
             if value is _OMIT_SENTINEL:
                 continue   # omit policy
 
-            target = spec.target or spec.source
             _set_nested(output, target, value)
 
         if errors:
@@ -84,13 +88,13 @@ class ProjectionEngine:
             )
 
         # Optionally append provenance
-        if self.config.provenance and candidate.provenance:
+        if self.config.provenance and candidate.provenance and "provenance" not in explicit_targets:
             output["provenance"] = [
                 _serialize_provenance(p) for p in candidate.provenance
             ]
 
         # Optionally append confidence
-        if self.config.confidence:
+        if self.config.confidence and "overall_confidence" not in explicit_targets:
             output["overall_confidence"] = candidate.overall_confidence
 
         return output

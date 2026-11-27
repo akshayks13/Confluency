@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import datetime, timezone
+from math import isfinite
 from typing import Any, Dict, List, Optional, Tuple
 
 try:
@@ -18,6 +19,18 @@ except ImportError:
     _JSONSCHEMA_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
+
+
+def _is_json_number(value: Any) -> bool:
+    return type(value) is int or (type(value) is float and isfinite(value))
+
+
+if _JSONSCHEMA_AVAILABLE:
+    _json_types = jsonschema.Draft7Validator.TYPE_CHECKER.redefine(
+        "number", lambda checker, value: _is_json_number(value)
+    )
+    _JsonValidator = jsonschema.validators.extend(jsonschema.Draft7Validator, type_checker=_json_types)
+
 
 # JSON Schema for the default canonical output
 _DEFAULT_OUTPUT_SCHEMA = {
@@ -126,11 +139,17 @@ def validate_output(
     effective_schema = _DEFAULT_OUTPUT_SCHEMA if schema is None else schema
     if not _JSONSCHEMA_AVAILABLE:
         if schema is not None:
-            logger.warning("jsonschema not installed — custom schema validation unavailable")
-        messages = _fallback_validate_output(output)
-        return len(messages) == 0, messages
+            return False, ["[(schema)] Custom schema validation requires jsonschema"]
+        messages = _check_default_schema(output, effective_schema)
+        return not messages, messages
 
-    validator = jsonschema.Draft7Validator(effective_schema)
+    if schema is not None:
+        try:
+            jsonschema.Draft7Validator.check_schema(effective_schema)
+        except jsonschema.exceptions.SchemaError as exc:
+            return False, [f"[(schema)] {exc.message}"]
+
+    validator = _JsonValidator(effective_schema)
     errors = sorted(validator.iter_errors(output), key=lambda e: tuple(map(str, e.path)))
 
     messages = []
@@ -151,160 +170,46 @@ def validate_output(
     return len(messages) == 0, messages
 
 
-def _fallback_validate_output(output: Dict[str, Any]) -> List[str]:
-    """Small dependency-free validator for the default output contract."""
-    messages: List[str] = []
+# Only the keywords in the built-in schema are needed for the fallback.
+_SCHEMA_TYPES = {
+    "object": lambda value: isinstance(value, dict),
+    "array": lambda value: isinstance(value, list),
+    "string": lambda value: isinstance(value, str),
+    "null": lambda value: value is None,
+    "boolean": lambda value: type(value) is bool,
+    "number": _is_json_number,
+    "integer": lambda value: type(value) is int or (type(value) is float and value.is_integer()),
+}
 
-    if not isinstance(output, dict):
-        return ["[(root)] output must be an object"]
 
-    candidate_id = output.get("candidate_id")
-    if not isinstance(candidate_id, str) or not candidate_id:
-        messages.append("[candidate_id] must be a non-empty string")
+def _check_default_schema(value: Any, schema: dict, path: str = "") -> list[str]:
+    label = path or "(root)"
+    types = schema["type"]
+    accepted = [types] if isinstance(types, str) else types
+    if not any(_SCHEMA_TYPES[kind](value) for kind in accepted):
+        return [f"[{label}] Expected {' or '.join(accepted)}"]
 
-    _check_optional_type(output, "full_name", (str, type(None)), messages)
-    _check_optional_type(output, "headline", (str, type(None)), messages)
-    _check_optional_type(output, "years_experience", (int, float, type(None)), messages)
-
-    email_re = re.compile(r"^[^@]+@[^@]+\.[^@]+$")
-    phone_re = re.compile(r"^\+[1-9]\d{6,14}$")
-    _check_string_array(output, "emails", email_re, messages)
-    _check_string_array(output, "phones", phone_re, messages)
-    _check_string_array(output, "sources_ingested", None, messages)
-
-    location = output.get("location")
-    if location is not None:
-        if not isinstance(location, dict):
-            messages.append("[location] must be an object or null")
-        else:
-            for key in ("city", "region", "country"):
-                _check_optional_type(location, key, (str, type(None)), messages, f"location.{key}")
-            country = location.get("country")
-            if isinstance(country, str) and len(country) > 2:
-                messages.append("[location.country] must be ISO-3166 alpha-2")
-
-    confidence = output.get("overall_confidence")
-    if confidence is not None:
-        if not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
-            messages.append("[overall_confidence] must be a number between 0 and 1")
-
-    _check_skill_array(output, messages)
-    _check_experience_array(output, messages)
-    _check_education_array(output, messages)
-    _check_provenance_array(output, messages)
-
-    for message in messages:
-        logger.warning("schema_validation_error | message=%s", message)
+    messages = []
+    if isinstance(value, dict):
+        for key in schema.get("required", []):
+            if key not in value:
+                messages.append(f"[{path + '.' if path else ''}{key}] Required field")
+        for key, rule in schema.get("properties", {}).items():
+            if key in value:
+                nested_path = f"{path}.{key}" if path else key
+                messages.extend(_check_default_schema(value[key], rule, nested_path))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            messages.extend(_check_default_schema(item, schema["items"], f"{path}.{index}"))
+    elif isinstance(value, str):
+        if len(value) < schema.get("minLength", 0) or len(value) > schema.get("maxLength", len(value)):
+            messages.append(f"[{label}] Invalid string length")
+        if "pattern" in schema and not re.search(schema["pattern"], value):
+            messages.append(f"[{label}] Invalid format")
+    elif type(value) in (int, float):
+        if value < schema.get("minimum", value) or value > schema.get("maximum", value):
+            messages.append(f"[{label}] Value outside the allowed range")
     return messages
-
-
-def _check_optional_type(
-    obj: Dict[str, Any],
-    key: str,
-    expected: tuple[type, ...],
-    messages: List[str],
-    label: str = "",
-) -> None:
-    if key in obj and not isinstance(obj[key], expected):
-        messages.append(f"[{label or key}] has invalid type")
-
-
-def _check_string_array(
-    obj: Dict[str, Any],
-    key: str,
-    pattern: Optional[re.Pattern],
-    messages: List[str],
-) -> None:
-    if key not in obj:
-        return
-    value = obj[key]
-    if not isinstance(value, list):
-        messages.append(f"[{key}] must be an array")
-        return
-    for idx, item in enumerate(value):
-        if not isinstance(item, str):
-            messages.append(f"[{key}.{idx}] must be a string")
-        elif pattern and not pattern.match(item):
-            messages.append(f"[{key}.{idx}] has invalid format")
-
-
-def _check_skill_array(output: Dict[str, Any], messages: List[str]) -> None:
-    if "skills" not in output:
-        return
-    skills = output["skills"]
-    if not isinstance(skills, list):
-        messages.append("[skills] must be an array")
-        return
-    for idx, skill in enumerate(skills):
-        if not isinstance(skill, dict):
-            messages.append(f"[skills.{idx}] must be an object")
-            continue
-        if not isinstance(skill.get("name"), str) or not skill.get("name"):
-            messages.append(f"[skills.{idx}.name] must be a non-empty string")
-        confidence = skill.get("confidence")
-        if type(confidence) not in (int, float) or not 0 <= confidence <= 1:
-            messages.append(f"[skills.{idx}.confidence] must be between 0 and 1")
-        sources = skill.get("sources")
-        if "sources" in skill and (
-            not isinstance(sources, list) or not all(isinstance(s, str) for s in sources)
-        ):
-            messages.append(f"[skills.{idx}.sources] must contain strings")
-
-
-def _check_experience_array(output: Dict[str, Any], messages: List[str]) -> None:
-    if "experience" not in output:
-        return
-    experience = output["experience"]
-    if not isinstance(experience, list):
-        messages.append("[experience] must be an array")
-        return
-    for idx, exp in enumerate(experience):
-        if not isinstance(exp, dict):
-            messages.append(f"[experience.{idx}] must be an object")
-            continue
-        if not isinstance(exp.get("company"), str):
-            messages.append(f"[experience.{idx}.company] must be a string")
-        if not isinstance(exp.get("title"), str):
-            messages.append(f"[experience.{idx}.title] must be a string")
-        for key in ("start", "end", "summary"):
-            _check_optional_type(exp, key, (str, type(None)), messages, f"experience.{idx}.{key}")
-        _check_optional_type(exp, "is_current", (bool,), messages, f"experience.{idx}.is_current")
-
-
-def _check_education_array(output: Dict[str, Any], messages: List[str]) -> None:
-    if "education" not in output:
-        return
-    education = output["education"]
-    if not isinstance(education, list):
-        messages.append("[education] must be an array")
-        return
-    for idx, edu in enumerate(education):
-        if not isinstance(edu, dict):
-            messages.append(f"[education.{idx}] must be an object")
-            continue
-        if not isinstance(edu.get("institution"), str):
-            messages.append(f"[education.{idx}.institution] must be a string")
-        end_year = edu.get("end_year")
-        if end_year is not None and type(end_year) is not int:
-            messages.append(f"[education.{idx}.end_year] must be an integer or null")
-        for key in ("degree", "field"):
-            _check_optional_type(edu, key, (str, type(None)), messages, f"education.{idx}.{key}")
-
-
-def _check_provenance_array(output: Dict[str, Any], messages: List[str]) -> None:
-    if "provenance" not in output:
-        return
-    provenance = output["provenance"]
-    if not isinstance(provenance, list):
-        messages.append("[provenance] must be an array")
-        return
-    for idx, entry in enumerate(provenance):
-        if not isinstance(entry, dict):
-            messages.append(f"[provenance.{idx}] must be an object")
-            continue
-        for key in ("field", "source", "method"):
-            if not isinstance(entry.get(key), str):
-                messages.append(f"[provenance.{idx}.{key}] must be a string")
 
 
 def semantic_validate(output: Dict[str, Any]) -> List[str]:

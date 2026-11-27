@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime, timezone
+from math import isfinite
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -100,8 +101,8 @@ class ATSJsonAdapter(SourceAdapter):
             return []
 
         try:
-            data = json.loads(content)
-        except json.JSONDecodeError as e:
+            data = json.loads(content, parse_constant=_invalid_json_constant)
+        except (ValueError, RecursionError) as e:
             return self._fail("JSON parse error", file=self.file_path, error=e)
 
         # Support both list and single-object formats
@@ -126,7 +127,7 @@ class ATSJsonAdapter(SourceAdapter):
         results = []
         for i, record in enumerate(records):
             if not isinstance(record, dict):
-                logger.debug("Skipping non-dict record at index %d", i)
+                self._report_failure("ATS candidates must be objects", index=i)
                 continue
             extraction = self._parse_record(record, index=i)
             if extraction:
@@ -192,8 +193,14 @@ class ATSJsonAdapter(SourceAdapter):
 # Helpers
 # ---------------------------------------------------------------------------
 
+def _invalid_json_constant(value: str) -> None:
+    raise ValueError(f"{value} is not a JSON value")
+
+
 def _str(val: Any) -> Optional[str]:
     if isinstance(val, bool) or not isinstance(val, (str, int, float)):
+        return None
+    if isinstance(val, float) and not isfinite(val):
         return None
     s = str(val).strip()
     return s if s else None

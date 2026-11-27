@@ -94,26 +94,26 @@ def normalize_date(raw: Optional[str]) -> Tuple[Optional[str], bool, float]:
 def _apply_pattern(kind: str, m: re.Match) -> Tuple[Optional[str], bool, float]:
     if kind == "year_month_sep":
         year, month = m.group(1), m.group(2).zfill(2)
-        if _valid_month(month):
+        if int(year) > 0 and _valid_month(month):
             return f"{year}-{month}", False, 1.0
 
     elif kind == "month_year_sep":
         month, year = m.group(1).zfill(2), m.group(2)
-        if _valid_month(month):
+        if int(year) > 0 and _valid_month(month):
             return f"{year}-{month}", False, 1.0
 
     elif kind == "month_name_year":
         month_name = m.group(1).lower().rstrip(".")
         year = m.group(2)
         month = _MONTH_MAP.get(month_name)
-        if month:
+        if int(year) > 0 and month:
             return f"{year}-{month}", False, 1.0
 
     elif kind == "year_month_name":
         year = m.group(1)
         month_name = m.group(2).lower()
         month = _MONTH_MAP.get(month_name)
-        if month:
+        if int(year) > 0 and month:
             return f"{year}-{month}", False, 0.95
 
     elif kind == "month_name_short_year":
@@ -126,7 +126,7 @@ def _apply_pattern(kind: str, m: re.Match) -> Tuple[Optional[str], bool, float]:
 
     elif kind == "year_only":
         year = m.group(1)
-        if 1950 <= int(year) <= 2050:
+        if int(year) > 0:
             return year, False, 0.8   # Lower confidence — month unknown
 
     return None, False, 0.0

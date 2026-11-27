@@ -178,6 +178,7 @@ class RawExtraction:
     # Warnings accumulated during extraction
     warnings: List[str] = field(default_factory=list)
     record_key: Optional[str] = None     # Stable source-local key for records without contact data
+    identity_emails: Optional[List[str]] = None  # When supplied, only these emails can link records
 
 
 # ---------------------------------------------------------------------------

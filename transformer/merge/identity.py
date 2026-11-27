@@ -83,7 +83,8 @@ def resolve_identity(extractions: list[RawExtraction]) -> dict[str, list[RawExtr
 
 def _email_keys(record: RawExtraction) -> set[str]:
     keys = set()
-    for raw in record.emails:
+    identity_emails = record.emails if record.identity_emails is None else record.identity_emails
+    for raw in identity_emails:
         email, _ = normalize_email(raw)
         if email:
             keys.add(gmail_base_address(email) if is_gmail_alias(email) else email)

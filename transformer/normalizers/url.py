@@ -5,6 +5,7 @@ import re
 from urllib.parse import urlsplit, urlunsplit
 
 _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
+_HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", re.IGNORECASE | re.ASCII)
 _GITHUB_USERNAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*", re.IGNORECASE)
 _GITHUB_RESERVED = {"orgs", "teams", "marketplace", "features", "pricing"}
 
@@ -26,13 +27,20 @@ def normalize_url(raw: str | None) -> tuple[str | None, float]:
 
     if parsed.scheme not in ("http", "https") or not host or parsed.username is not None:
         return None, 0.0
-    # Only accept complete host names, IPv4 addresses, or parsed IPv6 literals.
-    if "." not in host and ":" not in host and host != "localhost":
-        return None, 0.0
-    if not re.fullmatch(r"[a-z0-9.\-:\u0080-\U0010ffff]+", host):
-        return None, 0.0
-
-    authority = f"[{host}]" if ":" in host else host
+    if ":" in host:
+        if not re.fullmatch(r"[a-f0-9:.]+", host):
+            return None, 0.0
+        authority = f"[{host}]"
+    else:
+        try:
+            authority = host.encode("idna").decode("ascii")
+        except UnicodeError:
+            return None, 0.0
+        labels = authority.removesuffix(".").split(".")
+        if (len(labels) < 2 and authority != "localhost") or len(authority.removesuffix(".")) > 253:
+            return None, 0.0
+        if not all(_HOST_LABEL.fullmatch(label) for label in labels):
+            return None, 0.0
     if port is not None:
         authority += f":{port}"
     return urlunsplit(("https", authority, parsed.path.rstrip("/"), parsed.query, parsed.fragment)), 1.0
@@ -55,6 +63,8 @@ def classify_url(url: str | None) -> str:
 
 def extract_github_username(url: str) -> str | None:
     """Extract one account name from an HTTP(S) GitHub profile URL."""
+    if not isinstance(url, str) or any(ord(char) < 32 for char in url):
+        return None
     try:
         parsed = urlsplit(url)
         invalid = parsed.port is not None or parsed.username is not None
