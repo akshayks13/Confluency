@@ -1,8 +1,9 @@
 {
-  "run_id": "83bc3526",
-  "run_at": "2026-06-29T18:57:06.641308Z",
+  "run_id": "e09a0348",
+  "run_at": "2026-11-27T18:11:04.861072Z",
   "pipeline_version": "1.0.0",
   "sources_attempted": 2,
+  "source_errors": {},
   "candidates_total": 6,
   "candidates_failed": 0,
   "candidates": [
@@ -24,20 +25,17 @@
         "linkedin": "https://linkedin.com/in/janesmith",
         "github": "https://github.com/janesmith",
         "portfolio": null,
-        "other": [
-          "https://linkedin.com/in/janesmith",
-          "https://github.com/janesmith"
-        ]
+        "other": []
       },
       "headline": "Full-stack engineer with 8 years of experience building scalable web applications.",
-      "years_experience": null,
+      "years_experience": 8.0,
       "skills": [
         {
           "name": "Python",
           "confidence": 0.88,
           "sources": [
-            "csv:recruiter_export.csv",
-            "ats_json:ats_candidates.json"
+            "ats_json:ats_candidates.json",
+            "csv:recruiter_export.csv"
           ],
           "aliases_seen": [
             "Python"
@@ -47,8 +45,8 @@
           "name": "React",
           "confidence": 0.88,
           "sources": [
-            "csv:recruiter_export.csv",
-            "ats_json:ats_candidates.json"
+            "ats_json:ats_candidates.json",
+            "csv:recruiter_export.csv"
           ],
           "aliases_seen": [
             "React"
@@ -58,8 +56,8 @@
           "name": "PostgreSQL",
           "confidence": 0.88,
           "sources": [
-            "csv:recruiter_export.csv",
-            "ats_json:ats_candidates.json"
+            "ats_json:ats_candidates.json",
+            "csv:recruiter_export.csv"
           ],
           "aliases_seen": [
             "PostgreSQL"
@@ -69,8 +67,8 @@
           "name": "Docker",
           "confidence": 0.88,
           "sources": [
-            "csv:recruiter_export.csv",
-            "ats_json:ats_candidates.json"
+            "ats_json:ats_candidates.json",
+            "csv:recruiter_export.csv"
           ],
           "aliases_seen": [
             "Docker"
@@ -80,8 +78,8 @@
           "name": "Kubernetes",
           "confidence": 0.88,
           "sources": [
-            "csv:recruiter_export.csv",
-            "ats_json:ats_candidates.json"
+            "ats_json:ats_candidates.json",
+            "csv:recruiter_export.csv"
           ],
           "aliases_seen": [
             "Kubernetes"
@@ -132,62 +130,29 @@
           "end_year": 2017
         }
       ],
-      "overall_confidence": 0.779,
+      "overall_confidence": 0.859,
       "provenance": [
         {
           "field": "emails",
-          "source": "csv:recruiter_export.csv",
+          "source": "ats_json:ats_candidates.json",
           "method": "structured_field",
           "raw_value": "jane.smith@example.com",
           "normalized_value": "jane.smith@example.com",
-          "confidence": 0.85,
-          "extracted_at": "2026-06-29T18:57:06.641811Z",
+          "confidence": 0.88,
+          "extracted_at": "2026-11-27T18:11:04.862303Z",
           "conflict": false,
           "conflict_resolution": null
         },
         {
           "field": "phones",
-          "source": "csv:recruiter_export.csv",
+          "source": "ats_json:ats_candidates.json",
           "method": "structured_field",
-          "raw_value": "(415) 555-0101",
+          "raw_value": "415-555-0101",
           "normalized_value": "+14155550101",
-          "confidence": 0.425,
-          "extracted_at": "2026-06-29T18:57:06.641811Z",
+          "confidence": 0.748,
+          "extracted_at": "2026-11-27T18:11:04.862303Z",
           "conflict": false,
           "conflict_resolution": null
-        },
-        {
-          "field": "full_name",
-          "source": "csv:recruiter_export.csv",
-          "method": "structured_field",
-          "raw_value": "Jane Smith",
-          "normalized_value": "Jane Smith",
-          "confidence": 0.85,
-          "extracted_at": "2026-06-29T18:57:06.641811Z",
-          "conflict": true,
-          "conflict_resolution": "source_priority:ats_json:ats_candidates.json_wins"
-        },
-        {
-          "field": "location",
-          "source": "csv:recruiter_export.csv",
-          "method": "structured_field",
-          "raw_value": "San Francisco CA",
-          "normalized_value": "San Francisco Ca",
-          "confidence": 0.425,
-          "extracted_at": "2026-06-29T18:57:06.641811Z",
-          "conflict": true,
-          "conflict_resolution": "source_priority:ats_json:ats_candidates.json_wins"
-        },
-        {
-          "field": "headline",
-          "source": "csv:recruiter_export.csv",
-          "method": "structured_field",
-          "raw_value": "Full-stack engineer with 8 years of experience building scalable web applications.",
-          "normalized_value": "Full-stack engineer with 8 years of experience building scalable web applications.",
-          "confidence": 0.595,
-          "extracted_at": "2026-06-29T18:57:06.641811Z",
-          "conflict": true,
-          "conflict_resolution": "source_priority:ats_json:ats_candidates.json_wins"
         },
         {
           "field": "full_name",
@@ -196,7 +161,7 @@
           "raw_value": "Jane Smith",
           "normalized_value": "Jane Smith",
           "confidence": 0.88,
-          "extracted_at": "2026-06-29T18:57:06.642095Z",
+          "extracted_at": "2026-11-27T18:11:04.862303Z",
           "conflict": false,
           "conflict_resolution": null
         },
@@ -207,7 +172,7 @@
           "raw_value": "San Francisco, CA",
           "normalized_value": "San Francisco, CA, US",
           "confidence": 0.836,
-          "extracted_at": "2026-06-29T18:57:06.642095Z",
+          "extracted_at": "2026-11-27T18:11:04.862303Z",
           "conflict": false,
           "conflict_resolution": null
         },
@@ -218,7 +183,73 @@
           "raw_value": "Full-stack engineer with 8 years of experience building scalable web applications.",
           "normalized_value": "Full-stack engineer with 8 years of experience building scalable web applications.",
           "confidence": 0.616,
-          "extracted_at": "2026-06-29T18:57:06.642095Z",
+          "extracted_at": "2026-11-27T18:11:04.862303Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "years_experience",
+          "source": "ats_json:ats_candidates.json",
+          "method": "structured_field",
+          "raw_value": "8.0",
+          "normalized_value": "8.0",
+          "confidence": 0.88,
+          "extracted_at": "2026-11-27T18:11:04.862303Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "emails",
+          "source": "csv:recruiter_export.csv",
+          "method": "structured_field",
+          "raw_value": "jane.smith@example.com",
+          "normalized_value": "jane.smith@example.com",
+          "confidence": 0.85,
+          "extracted_at": "2026-11-27T18:11:04.861937Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "phones",
+          "source": "csv:recruiter_export.csv",
+          "method": "structured_field",
+          "raw_value": "(415) 555-0101",
+          "normalized_value": "+14155550101",
+          "confidence": 0.722,
+          "extracted_at": "2026-11-27T18:11:04.861937Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "full_name",
+          "source": "csv:recruiter_export.csv",
+          "method": "structured_field",
+          "raw_value": "Jane Smith",
+          "normalized_value": "Jane Smith",
+          "confidence": 0.85,
+          "extracted_at": "2026-11-27T18:11:04.861937Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "location",
+          "source": "csv:recruiter_export.csv",
+          "method": "structured_field",
+          "raw_value": "San Francisco CA",
+          "normalized_value": "San Francisco, CA, US",
+          "confidence": 0.722,
+          "extracted_at": "2026-11-27T18:11:04.861937Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "headline",
+          "source": "csv:recruiter_export.csv",
+          "method": "structured_field",
+          "raw_value": "Full-stack engineer with 8 years of experience building scalable web applications.",
+          "normalized_value": "Full-stack engineer with 8 years of experience building scalable web applications.",
+          "confidence": 0.595,
+          "extracted_at": "2026-11-27T18:11:04.861937Z",
           "conflict": false,
           "conflict_resolution": null
         }
@@ -228,7 +259,7 @@
         "ats_json:ats_candidates.json"
       ],
       "pipeline_version": "1.0.0",
-      "created_at": "2026-06-29T18:57:06.642200Z"
+      "created_at": "2026-11-27T18:11:04.866912Z"
     },
     {
       "candidate_id": "375320dd9ae7ed40",
@@ -240,9 +271,9 @@
         "+16505550202"
       ],
       "location": {
-        "city": "New York Ny",
-        "region": null,
-        "country": null
+        "city": "New York",
+        "region": "NY",
+        "country": "US"
       },
       "links": {
         "linkedin": "https://linkedin.com/in/johndoe",
@@ -264,7 +295,7 @@
         }
       ],
       "education": [],
-      "overall_confidence": 0.59,
+      "overall_confidence": 0.638,
       "provenance": [
         {
           "field": "emails",
@@ -273,7 +304,7 @@
           "raw_value": "john.doe@gmail.com",
           "normalized_value": "john.doe@gmail.com",
           "confidence": 0.85,
-          "extracted_at": "2026-06-29T18:57:06.641832Z",
+          "extracted_at": "2026-11-27T18:11:04.862017Z",
           "conflict": false,
           "conflict_resolution": null
         },
@@ -283,8 +314,8 @@
           "method": "structured_field",
           "raw_value": "+1-650-555-0202",
           "normalized_value": "+16505550202",
-          "confidence": 0.51,
-          "extracted_at": "2026-06-29T18:57:06.641832Z",
+          "confidence": 0.85,
+          "extracted_at": "2026-11-27T18:11:04.862017Z",
           "conflict": false,
           "conflict_resolution": null
         },
@@ -295,7 +326,7 @@
           "raw_value": "John Doe",
           "normalized_value": "John Doe",
           "confidence": 0.85,
-          "extracted_at": "2026-06-29T18:57:06.641832Z",
+          "extracted_at": "2026-11-27T18:11:04.862017Z",
           "conflict": false,
           "conflict_resolution": null
         },
@@ -304,9 +335,9 @@
           "source": "csv:recruiter_export.csv",
           "method": "structured_field",
           "raw_value": "New York NY",
-          "normalized_value": "New York Ny",
-          "confidence": 0.425,
-          "extracted_at": "2026-06-29T18:57:06.641832Z",
+          "normalized_value": "New York, NY, US",
+          "confidence": 0.722,
+          "extracted_at": "2026-11-27T18:11:04.862017Z",
           "conflict": false,
           "conflict_resolution": null
         },
@@ -317,7 +348,18 @@
           "raw_value": "Product leader passionate about data-driven decisions.",
           "normalized_value": "Product leader passionate about data-driven decisions.",
           "confidence": 0.595,
-          "extracted_at": "2026-06-29T18:57:06.641832Z",
+          "extracted_at": "2026-11-27T18:11:04.862017Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "emails",
+          "source": "csv:recruiter_export.csv",
+          "method": "structured_field",
+          "raw_value": "john.doe@gmail.com",
+          "normalized_value": "john.doe@gmail.com",
+          "confidence": 0.85,
+          "extracted_at": "2026-11-27T18:11:04.862105Z",
           "conflict": false,
           "conflict_resolution": null
         },
@@ -328,9 +370,9 @@
           "raw_value": "DOE JOHN",
           "normalized_value": "Doe John",
           "confidence": 0.85,
-          "extracted_at": "2026-06-29T18:57:06.641852Z",
-          "conflict": false,
-          "conflict_resolution": null
+          "extracted_at": "2026-11-27T18:11:04.862105Z",
+          "conflict": true,
+          "conflict_resolution": "source_priority:csv:recruiter_export.csv_wins"
         },
         {
           "field": "location",
@@ -339,17 +381,16 @@
           "raw_value": "New York",
           "normalized_value": "New York",
           "confidence": 0.425,
-          "extracted_at": "2026-06-29T18:57:06.641852Z",
-          "conflict": false,
-          "conflict_resolution": null
+          "extracted_at": "2026-11-27T18:11:04.862105Z",
+          "conflict": true,
+          "conflict_resolution": "source_priority:csv:recruiter_export.csv_wins"
         }
       ],
       "sources_ingested": [
-        "csv:recruiter_export.csv",
         "csv:recruiter_export.csv"
       ],
       "pipeline_version": "1.0.0",
-      "created_at": "2026-06-29T18:57:06.642549Z"
+      "created_at": "2026-11-27T18:11:04.870751Z"
     },
     {
       "candidate_id": "4e54c3c04396937e",
@@ -378,8 +419,8 @@
           "name": "scikit-learn",
           "confidence": 0.88,
           "sources": [
-            "csv:recruiter_export.csv",
-            "ats_json:ats_candidates.json"
+            "ats_json:ats_candidates.json",
+            "csv:recruiter_export.csv"
           ],
           "aliases_seen": [
             "scikit-learn"
@@ -389,8 +430,8 @@
           "name": "TensorFlow",
           "confidence": 0.88,
           "sources": [
-            "csv:recruiter_export.csv",
-            "ats_json:ats_candidates.json"
+            "ats_json:ats_candidates.json",
+            "csv:recruiter_export.csv"
           ],
           "aliases_seen": [
             "TensorFlow"
@@ -400,8 +441,8 @@
           "name": "Python",
           "confidence": 0.88,
           "sources": [
-            "csv:recruiter_export.csv",
-            "ats_json:ats_candidates.json"
+            "ats_json:ats_candidates.json",
+            "csv:recruiter_export.csv"
           ],
           "aliases_seen": [
             "Python"
@@ -411,8 +452,8 @@
           "name": "SQL",
           "confidence": 0.88,
           "sources": [
-            "csv:recruiter_export.csv",
-            "ats_json:ats_candidates.json"
+            "ats_json:ats_candidates.json",
+            "csv:recruiter_export.csv"
           ],
           "aliases_seen": [
             "SQL"
@@ -455,51 +496,29 @@
           "end_year": 2020
         }
       ],
-      "overall_confidence": 0.749,
+      "overall_confidence": 0.826,
       "provenance": [
         {
           "field": "emails",
-          "source": "csv:recruiter_export.csv",
+          "source": "ats_json:ats_candidates.json",
           "method": "structured_field",
           "raw_value": "m.garcia@company.org",
           "normalized_value": "m.garcia@company.org",
-          "confidence": 0.85,
-          "extracted_at": "2026-06-29T18:57:06.641845Z",
+          "confidence": 0.88,
+          "extracted_at": "2026-11-27T18:11:04.862342Z",
           "conflict": false,
           "conflict_resolution": null
         },
         {
           "field": "phones",
-          "source": "csv:recruiter_export.csv",
+          "source": "ats_json:ats_candidates.json",
           "method": "structured_field",
           "raw_value": "(212) 555-0303",
           "normalized_value": "+12125550303",
-          "confidence": 0.425,
-          "extracted_at": "2026-06-29T18:57:06.641845Z",
+          "confidence": 0.748,
+          "extracted_at": "2026-11-27T18:11:04.862342Z",
           "conflict": false,
           "conflict_resolution": null
-        },
-        {
-          "field": "full_name",
-          "source": "csv:recruiter_export.csv",
-          "method": "structured_field",
-          "raw_value": "Maria Garcia",
-          "normalized_value": "Maria Garcia",
-          "confidence": 0.85,
-          "extracted_at": "2026-06-29T18:57:06.641845Z",
-          "conflict": true,
-          "conflict_resolution": "source_priority:ats_json:ats_candidates.json_wins"
-        },
-        {
-          "field": "location",
-          "source": "csv:recruiter_export.csv",
-          "method": "structured_field",
-          "raw_value": "Austin TX",
-          "normalized_value": "Austin Tx",
-          "confidence": 0.425,
-          "extracted_at": "2026-06-29T18:57:06.641845Z",
-          "conflict": true,
-          "conflict_resolution": "source_priority:ats_json:ats_candidates.json_wins"
         },
         {
           "field": "full_name",
@@ -508,7 +527,7 @@
           "raw_value": "Maria Garcia",
           "normalized_value": "Maria Garcia",
           "confidence": 0.88,
-          "extracted_at": "2026-06-29T18:57:06.642109Z",
+          "extracted_at": "2026-11-27T18:11:04.862342Z",
           "conflict": false,
           "conflict_resolution": null
         },
@@ -519,7 +538,51 @@
           "raw_value": "Austin, TX",
           "normalized_value": "Austin, TX, US",
           "confidence": 0.836,
-          "extracted_at": "2026-06-29T18:57:06.642109Z",
+          "extracted_at": "2026-11-27T18:11:04.862342Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "emails",
+          "source": "csv:recruiter_export.csv",
+          "method": "structured_field",
+          "raw_value": "m.garcia@company.org",
+          "normalized_value": "m.garcia@company.org",
+          "confidence": 0.85,
+          "extracted_at": "2026-11-27T18:11:04.862069Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "phones",
+          "source": "csv:recruiter_export.csv",
+          "method": "structured_field",
+          "raw_value": "(212) 555-0303",
+          "normalized_value": "+12125550303",
+          "confidence": 0.722,
+          "extracted_at": "2026-11-27T18:11:04.862069Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "full_name",
+          "source": "csv:recruiter_export.csv",
+          "method": "structured_field",
+          "raw_value": "Maria Garcia",
+          "normalized_value": "Maria Garcia",
+          "confidence": 0.85,
+          "extracted_at": "2026-11-27T18:11:04.862069Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "location",
+          "source": "csv:recruiter_export.csv",
+          "method": "structured_field",
+          "raw_value": "Austin TX",
+          "normalized_value": "Austin, TX, US",
+          "confidence": 0.722,
+          "extracted_at": "2026-11-27T18:11:04.862069Z",
           "conflict": false,
           "conflict_resolution": null
         }
@@ -529,7 +592,7 @@
         "ats_json:ats_candidates.json"
       ],
       "pipeline_version": "1.0.0",
-      "created_at": "2026-06-29T18:57:06.642647Z"
+      "created_at": "2026-11-27T18:11:04.871219Z"
     },
     {
       "candidate_id": "7d32a64dbf6d0725",
@@ -606,7 +669,7 @@
         }
       ],
       "education": [],
-      "overall_confidence": 0.76,
+      "overall_confidence": 0.793,
       "provenance": [
         {
           "field": "emails",
@@ -615,7 +678,7 @@
           "raw_value": "akshay.sharma@gmail.com",
           "normalized_value": "akshay.sharma@gmail.com",
           "confidence": 0.85,
-          "extracted_at": "2026-06-29T18:57:06.641862Z",
+          "extracted_at": "2026-11-27T18:11:04.862141Z",
           "conflict": false,
           "conflict_resolution": null
         },
@@ -625,8 +688,8 @@
           "method": "structured_field",
           "raw_value": "+91 98765 43210",
           "normalized_value": "+919876543210",
-          "confidence": 0.51,
-          "extracted_at": "2026-06-29T18:57:06.641862Z",
+          "confidence": 0.85,
+          "extracted_at": "2026-11-27T18:11:04.862141Z",
           "conflict": false,
           "conflict_resolution": null
         },
@@ -637,7 +700,7 @@
           "raw_value": "Akshay Sharma",
           "normalized_value": "Akshay Sharma",
           "confidence": 0.85,
-          "extracted_at": "2026-06-29T18:57:06.641862Z",
+          "extracted_at": "2026-11-27T18:11:04.862141Z",
           "conflict": false,
           "conflict_resolution": null
         },
@@ -648,7 +711,7 @@
           "raw_value": "Bangalore India",
           "normalized_value": "Bangalore India",
           "confidence": 0.425,
-          "extracted_at": "2026-06-29T18:57:06.641862Z",
+          "extracted_at": "2026-11-27T18:11:04.862141Z",
           "conflict": false,
           "conflict_resolution": null
         },
@@ -659,7 +722,7 @@
           "raw_value": "Backend infrastructure engineer.",
           "normalized_value": "Backend infrastructure engineer.",
           "confidence": 0.595,
-          "extracted_at": "2026-06-29T18:57:06.641862Z",
+          "extracted_at": "2026-11-27T18:11:04.862141Z",
           "conflict": false,
           "conflict_resolution": null
         }
@@ -668,7 +731,7 @@
         "csv:recruiter_export.csv"
       ],
       "pipeline_version": "1.0.0",
-      "created_at": "2026-06-29T18:57:06.642749Z"
+      "created_at": "2026-11-27T18:11:04.871811Z"
     },
     {
       "candidate_id": "c73f413a17b95f8a",
@@ -689,9 +752,7 @@
         "linkedin": "https://linkedin.com/in/weichen",
         "github": "https://github.com/weichen",
         "portfolio": null,
-        "other": [
-          "https://linkedin.com/in/weichen"
-        ]
+        "other": []
       },
       "headline": "Researcher turned engineer working on LLM infrastructure.",
       "years_experience": null,
@@ -700,8 +761,8 @@
           "name": "PyTorch",
           "confidence": 0.88,
           "sources": [
-            "csv:recruiter_export.csv",
-            "ats_json:ats_candidates.json"
+            "ats_json:ats_candidates.json",
+            "csv:recruiter_export.csv"
           ],
           "aliases_seen": [
             "PyTorch"
@@ -711,8 +772,8 @@
           "name": "Python",
           "confidence": 0.88,
           "sources": [
-            "csv:recruiter_export.csv",
-            "ats_json:ats_candidates.json"
+            "ats_json:ats_candidates.json",
+            "csv:recruiter_export.csv"
           ],
           "aliases_seen": [
             "Python"
@@ -722,8 +783,8 @@
           "name": "C++",
           "confidence": 0.88,
           "sources": [
-            "csv:recruiter_export.csv",
-            "ats_json:ats_candidates.json"
+            "ats_json:ats_candidates.json",
+            "csv:recruiter_export.csv"
           ],
           "aliases_seen": [
             "C++"
@@ -743,8 +804,8 @@
           "name": "Cuda",
           "confidence": 0.616,
           "sources": [
-            "csv:recruiter_export.csv",
-            "ats_json:ats_candidates.json"
+            "ats_json:ats_candidates.json",
+            "csv:recruiter_export.csv"
           ],
           "aliases_seen": [
             "CUDA"
@@ -770,63 +831,8 @@
         }
       ],
       "education": [],
-      "overall_confidence": 0.783,
+      "overall_confidence": 0.83,
       "provenance": [
-        {
-          "field": "emails",
-          "source": "csv:recruiter_export.csv",
-          "method": "structured_field",
-          "raw_value": "wei.chen+jobs@gmail.com",
-          "normalized_value": "wei.chen+jobs@gmail.com",
-          "confidence": 0.85,
-          "extracted_at": "2026-06-29T18:57:06.641877Z",
-          "conflict": false,
-          "conflict_resolution": null
-        },
-        {
-          "field": "phones",
-          "source": "csv:recruiter_export.csv",
-          "method": "structured_field",
-          "raw_value": "(650) 555-0404",
-          "normalized_value": "+16505550404",
-          "confidence": 0.425,
-          "extracted_at": "2026-06-29T18:57:06.641877Z",
-          "conflict": false,
-          "conflict_resolution": null
-        },
-        {
-          "field": "full_name",
-          "source": "csv:recruiter_export.csv",
-          "method": "structured_field",
-          "raw_value": "Wei Chen",
-          "normalized_value": "Wei Chen",
-          "confidence": 0.85,
-          "extracted_at": "2026-06-29T18:57:06.641877Z",
-          "conflict": true,
-          "conflict_resolution": "source_priority:ats_json:ats_candidates.json_wins"
-        },
-        {
-          "field": "location",
-          "source": "csv:recruiter_export.csv",
-          "method": "structured_field",
-          "raw_value": "San Francisco CA",
-          "normalized_value": "San Francisco Ca",
-          "confidence": 0.425,
-          "extracted_at": "2026-06-29T18:57:06.641877Z",
-          "conflict": true,
-          "conflict_resolution": "source_priority:ats_json:ats_candidates.json_wins"
-        },
-        {
-          "field": "headline",
-          "source": "csv:recruiter_export.csv",
-          "method": "structured_field",
-          "raw_value": "Researcher turned engineer working on LLM infrastructure.",
-          "normalized_value": "Researcher turned engineer working on LLM infrastructure.",
-          "confidence": 0.595,
-          "extracted_at": "2026-06-29T18:57:06.641877Z",
-          "conflict": false,
-          "conflict_resolution": null
-        },
         {
           "field": "emails",
           "source": "ats_json:ats_candidates.json",
@@ -834,7 +840,18 @@
           "raw_value": "wei.chen@gmail.com",
           "normalized_value": "wei.chen@gmail.com",
           "confidence": 0.88,
-          "extracted_at": "2026-06-29T18:57:06.642118Z",
+          "extracted_at": "2026-11-27T18:11:04.862373Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "phones",
+          "source": "ats_json:ats_candidates.json",
+          "method": "structured_field",
+          "raw_value": "(650) 555-0404",
+          "normalized_value": "+16505550404",
+          "confidence": 0.748,
+          "extracted_at": "2026-11-27T18:11:04.862373Z",
           "conflict": false,
           "conflict_resolution": null
         },
@@ -845,7 +862,7 @@
           "raw_value": "Wei Chen",
           "normalized_value": "Wei Chen",
           "confidence": 0.88,
-          "extracted_at": "2026-06-29T18:57:06.642118Z",
+          "extracted_at": "2026-11-27T18:11:04.862373Z",
           "conflict": false,
           "conflict_resolution": null
         },
@@ -856,7 +873,62 @@
           "raw_value": "San Francisco, CA",
           "normalized_value": "San Francisco, CA, US",
           "confidence": 0.836,
-          "extracted_at": "2026-06-29T18:57:06.642118Z",
+          "extracted_at": "2026-11-27T18:11:04.862373Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "emails",
+          "source": "csv:recruiter_export.csv",
+          "method": "structured_field",
+          "raw_value": "wei.chen+jobs@gmail.com",
+          "normalized_value": "wei.chen+jobs@gmail.com",
+          "confidence": 0.85,
+          "extracted_at": "2026-11-27T18:11:04.862180Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "phones",
+          "source": "csv:recruiter_export.csv",
+          "method": "structured_field",
+          "raw_value": "(650) 555-0404",
+          "normalized_value": "+16505550404",
+          "confidence": 0.722,
+          "extracted_at": "2026-11-27T18:11:04.862180Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "full_name",
+          "source": "csv:recruiter_export.csv",
+          "method": "structured_field",
+          "raw_value": "Wei Chen",
+          "normalized_value": "Wei Chen",
+          "confidence": 0.85,
+          "extracted_at": "2026-11-27T18:11:04.862180Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "location",
+          "source": "csv:recruiter_export.csv",
+          "method": "structured_field",
+          "raw_value": "San Francisco CA",
+          "normalized_value": "San Francisco, CA, US",
+          "confidence": 0.722,
+          "extracted_at": "2026-11-27T18:11:04.862180Z",
+          "conflict": false,
+          "conflict_resolution": null
+        },
+        {
+          "field": "headline",
+          "source": "csv:recruiter_export.csv",
+          "method": "structured_field",
+          "raw_value": "Researcher turned engineer working on LLM infrastructure.",
+          "normalized_value": "Researcher turned engineer working on LLM infrastructure.",
+          "confidence": 0.595,
+          "extracted_at": "2026-11-27T18:11:04.862180Z",
           "conflict": false,
           "conflict_resolution": null
         }
@@ -866,7 +938,7 @@
         "ats_json:ats_candidates.json"
       ],
       "pipeline_version": "1.0.0",
-      "created_at": "2026-06-29T18:57:06.642831Z"
+      "created_at": "2026-11-27T18:11:04.872219Z"
     },
     {
       "candidate_id": "166ca68056f6e32c",
@@ -956,7 +1028,7 @@
           "raw_value": "alex.j@nowhere.io",
           "normalized_value": "alex.j@nowhere.io",
           "confidence": 0.88,
-          "extracted_at": "2026-06-29T18:57:06.642124Z",
+          "extracted_at": "2026-11-27T18:11:04.862403Z",
           "conflict": false,
           "conflict_resolution": null
         },
@@ -967,7 +1039,7 @@
           "raw_value": "Alex Johnson",
           "normalized_value": "Alex Johnson",
           "confidence": 0.88,
-          "extracted_at": "2026-06-29T18:57:06.642124Z",
+          "extracted_at": "2026-11-27T18:11:04.862403Z",
           "conflict": false,
           "conflict_resolution": null
         }
@@ -976,7 +1048,7 @@
         "ats_json:ats_candidates.json"
       ],
       "pipeline_version": "1.0.0",
-      "created_at": "2026-06-29T18:57:06.642972Z"
+      "created_at": "2026-11-27T18:11:04.872862Z"
     }
   ],
   "validation_summary": {

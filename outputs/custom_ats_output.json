@@ -1,8 +1,9 @@
 {
-  "run_id": "3b44c1e3",
-  "run_at": "2026-06-29T18:58:06.910627Z",
+  "run_id": "b7820bfb",
+  "run_at": "2026-11-27T18:11:05.079048Z",
   "pipeline_version": "1.0.0",
   "sources_attempted": 2,
+  "source_errors": {},
   "candidates_total": 6,
   "candidates_failed": 0,
   "candidates": [
@@ -26,22 +27,25 @@
       "current_role": "Senior Software Engineer",
       "top_school": "UC Berkeley",
       "highest_degree": "B.S.",
+      "seniority_band": "Senior",
       "github_url": "https://github.com/janesmith",
       "linkedin_url": "https://linkedin.com/in/janesmith",
-      "data_quality_score": 0.779,
-      "overall_confidence": 0.779
+      "data_quality_score": 0.859,
+      "overall_confidence": 0.859
     },
     {
       "candidate_id": "375320dd9ae7ed40",
       "candidate_name": "John Doe",
       "primary_email": "john.doe@gmail.com",
       "phone_numbers": "+16505550202",
-      "city": "New York Ny",
+      "city": "New York",
+      "state": "NY",
+      "country_code": "US",
       "current_employer": "Startup Inc",
       "current_role": "Product Manager",
       "linkedin_url": "https://linkedin.com/in/johndoe",
-      "data_quality_score": 0.59,
-      "overall_confidence": 0.59
+      "data_quality_score": 0.638,
+      "overall_confidence": 0.638
     },
     {
       "candidate_id": "4e54c3c04396937e",
@@ -62,8 +66,8 @@
       "current_role": "Data Scientist",
       "top_school": "UT Austin",
       "highest_degree": "M.S.",
-      "data_quality_score": 0.749,
-      "overall_confidence": 0.749
+      "data_quality_score": 0.826,
+      "overall_confidence": 0.826
     },
     {
       "candidate_id": "7d32a64dbf6d0725",
@@ -81,8 +85,8 @@
       "current_role": "Software Engineer",
       "github_url": "https://github.com/akshay",
       "linkedin_url": "https://linkedin.com/in/akshay",
-      "data_quality_score": 0.76,
-      "overall_confidence": 0.76
+      "data_quality_score": 0.793,
+      "overall_confidence": 0.793
     },
     {
       "candidate_id": "c73f413a17b95f8a",
@@ -102,14 +106,13 @@
       "current_role": "ML Engineer",
       "github_url": "https://github.com/weichen",
       "linkedin_url": "https://linkedin.com/in/weichen",
-      "data_quality_score": 0.783,
-      "overall_confidence": 0.783
+      "data_quality_score": 0.83,
+      "overall_confidence": 0.83
     },
     {
       "candidate_id": "166ca68056f6e32c",
       "candidate_name": "Alex Johnson",
       "primary_email": "alex.j@nowhere.io",
-      "phone_numbers": "",
       "technical_skills": [
         "Kubernetes",
         "Terraform",
