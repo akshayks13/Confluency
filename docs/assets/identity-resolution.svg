@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="840" height="618" viewBox="0 0 840 618" role="img" aria-labelledby="title desc">
   <title id="title">Identity resolution</title>
-  <desc id="desc">Any shared normalized email links records, including Gmail plus aliases. If an extraction lacks email, a normalized name and phone can link to an unambiguous email group. Rows without usable contact details stay separate. Candidate IDs are generated with truncated SHA-256 or UUID v5.</desc>
+  <desc id="desc">Shared normalized contact emails link records, including Gmail plus aliases. For GitHub, only the public profile email is eligible. Without an eligible email, a normalized name and phone can link records when the match is unambiguous. Rows without usable contact details stay separate. Candidate IDs are generated with truncated SHA-256 or UUID v5.</desc>
   <defs>
     <style>
       text { font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; fill: #102c36; }
@@ -33,7 +33,7 @@
   <g aria-label="Shared email">
     <rect x="32" y="166" width="338" height="90" rx="12" fill="#eaf8f2" stroke="#abd6c5"/>
     <text class="card-title" x="50" y="196">Shared email</text>
-    <text class="detail" x="50" y="220">Compare all normalized emails</text>
+    <text class="detail" x="50" y="220">Compare eligible email addresses</text>
   </g>
   <g aria-label="Combine matching records">
     <rect x="441" y="166" width="367" height="90" rx="12" fill="#ffffff" stroke="#cbdcdd"/>

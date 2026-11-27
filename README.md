@@ -52,7 +52,7 @@ python -m transformer \
 python -m transformer --help
 ```
 
-Without `--output`, JSON goes to stdout. `--no-provenance` removes the provenance array, and `--no-confidence` disables the automatic top-level `overall_confidence` field. A custom config can still select confidence explicitly.
+Without `--output`, JSON goes to stdout. Output and log paths must be separate from the inputs and each other. `--no-provenance` and `--no-confidence` disable automatic metadata. A custom config can still select those fields explicitly.
 
 ## Architecture
 
@@ -73,10 +73,10 @@ Schema errors and semantic warnings are recorded in the run’s validation summa
 ### Identity resolution
 
 <p align="center">
-  <img src="docs/assets/identity-resolution.svg" alt="Records link through any shared email or an unambiguous name-and-phone match. Records with insufficient contact information stay separate.">
+  <img src="docs/assets/identity-resolution.svg" alt="Records link through a shared contact email or an unambiguous name-and-phone match. Records with insufficient contact information stay separate.">
 </p>
 
-The resolver compares all normalized emails and strips Gmail `+` tags when matching. An email-free record can join a group through its normalized name and phone when that match is unambiguous. Records with only a name stay separate. Candidate IDs are derived from the alphabetically first email in the final group, with a UUID v5 fallback for groups without email. An ID can change when additional source data changes the group’s identifying details.
+The resolver compares normalized emails and strips Gmail `+` tags when matching. For GitHub, only the account’s public profile email can link it to another record. Addresses mentioned in a bio are extracted as data. An email-free record can join a group through its normalized name and phone when that match is unambiguous. Records with only a name stay separate. Candidate IDs are derived from the alphabetically first matching email in the final group, with a UUID v5 fallback for groups without an eligible email. An ID can change when additional source data changes the group’s identifying details.
 
 ### Normalization examples
 
