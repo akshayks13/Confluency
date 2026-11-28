@@ -27,7 +27,7 @@ except ImportError:
 from transformer.adapters.base import SourceAdapter
 from transformer.models.canonical import RawExtraction
 from transformer.normalizers.email import extract_emails_from_text, normalize_email
-from transformer.normalizers.url import extract_github_username
+from transformer.normalizers.url import extract_github_username, normalize_url
 
 _GITHUB_API_BASE = "https://api.github.com"
 _MAX_REPOS = 30          # Limit to avoid too many API calls
@@ -66,6 +66,9 @@ class GitHubAdapter(SourceAdapter):
             return self._fail("GitHub profile is not a person", username=self.username)
 
         languages = self._fetch_languages()
+        if languages is None:
+            self._report_failure("Could not load GitHub repositories", username=self.username)
+            languages = {}
 
         extraction = self._build_extraction(profile, languages)
         self._info("Extraction complete", username=self.username, languages=len(languages))
@@ -90,20 +93,20 @@ class GitHubAdapter(SourceAdapter):
             return None
         return data if isinstance(data, dict) else None
 
-    def _fetch_languages(self) -> Dict[str, int]:
-        """Aggregate language byte-counts across the user's repos."""
+    def _fetch_languages(self) -> Optional[Dict[str, int]]:
+        """Aggregate repository sizes by language. Return None if the request fails."""
         repos_url = f"{_GITHUB_API_BASE}/users/{self.username}/repos"
         params = {"per_page": _MAX_REPOS, "sort": "pushed", "type": "owner"}
         resp = self._get(repos_url, params=params)
         if resp is None or resp.status_code != 200:
-            return {}
+            return None
 
         try:
             repos = resp.json()
         except ValueError:
-            return {}
+            return None
         if not isinstance(repos, list):
-            return {}
+            return None
 
         aggregated: Dict[str, int] = {}
         for repo in repos:
@@ -141,14 +144,12 @@ class GitHubAdapter(SourceAdapter):
         location_raw = text("location") or None
 
         # Links
-        blog = text("blog")
+        blog, _ = normalize_url(text("blog"))
         links: Dict[str, str] = {
             "github": f"https://github.com/{self.username}",
         }
-        if blog and blog.startswith("http"):
-            links["portfolio"] = blog.strip().rstrip("/")
-        elif blog:
-            links["portfolio"] = f"https://{blog.strip().rstrip('/')}"
+        if blog:
+            links["portfolio"] = blog
 
         # Skills from languages — ordered by aggregated repository size
         skill_names = [

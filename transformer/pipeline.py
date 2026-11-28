@@ -96,31 +96,35 @@ class Pipeline:
         source_errors: Dict[str, str] = {}
         for index, adapter in enumerate(self.adapters, start=1):
             source = getattr(adapter, "source_id", f"{adapter.source_type}:{index}")
-            adapter.failure = None
+            error = None
             try:
+                adapter.failure = None
                 extractions = adapter.extract()
                 logger.info(
                     "stage=extract | source=%s | extracted=%d",
                     adapter.source_type,
                     len(extractions),
                 )
-                if adapter.failure:
-                    source_errors[source] = adapter.failure
+                error = adapter.failure
                 for extraction in extractions:
                     if _has_identity_fields(extraction):
                         all_extractions.append(extraction)
                     else:
                         message = "Adapter returned an invalid candidate record"
-                        source_errors.setdefault(source, message)
+                        error = error or message
                         logger.error("stage=extract | source=%s | %s", source, message)
             except Exception as e:
-                source_errors[source] = str(e)
+                error = str(e) or type(e).__name__
                 logger.error(
                     "stage=extract | source=%s | UNHANDLED_ERROR=%s",
                     adapter.source_type,
                     str(e),
                     exc_info=True,
                 )
+            if error:
+                while source in source_errors:
+                    source = f"{source}#{index}"
+                source_errors[source] = error
 
         if not all_extractions:
             logger.warning("pipeline | no_extractions_produced | run_id=%s", run_id)

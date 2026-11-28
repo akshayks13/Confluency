@@ -68,10 +68,17 @@ def merge_extractions(
         now = extraction.extracted_at
 
         # ---- Emails ----
+        github_profile_emails = set()
+        if extraction.source_type == "github":
+            github_profile_emails = {
+                normalize_email(email)[0] for email in (extraction.identity_emails or [])
+            }
         for raw_email in extraction.emails:
             norm, conf = normalize_email(raw_email)
             if norm:
-                method = "regex" if extraction.source_type == "github" else "structured_field"
+                method = "structured_field"
+                if extraction.source_type == "github":
+                    method = "api_field" if norm in github_profile_emails else "regex"
                 all_emails.add(norm)
                 provenance.append(_prov("emails", source_id, method, raw_email, norm, conf * src_priority, now))
 

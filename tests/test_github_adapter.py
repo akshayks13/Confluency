@@ -33,6 +33,7 @@ import pytest
 
 from transformer.adapters.github_adapter import GitHubAdapter
 from transformer.models.canonical import RawExtraction
+from transformer.pipeline import Pipeline
 
 
 # ---------------------------------------------------------------------------
@@ -251,9 +252,10 @@ class TestEmailExtraction:
 
 class TestBlogUrl:
 
+    @pytest.mark.parametrize("blog", ["alice.dev", "//alice.dev", "HTTP://alice.dev/"])
     @patch("requests.get")
-    def test_bare_blog_prefixed_with_https(self, mock_get):
-        profile = {**_PROFILE, "blog": "alice.dev"}
+    def test_blog_normalizes_to_https(self, mock_get, blog):
+        profile = {**_PROFILE, "blog": blog}
         mock_get.side_effect = [
             _mock_response(200, profile),
             _mock_response(200, []),
@@ -339,9 +341,10 @@ class TestGitHubAdapterErrorCases:
             _mock_response(200, _PROFILE),
             _mock_response(503),
         ]
-        result = GitHubAdapter("https://github.com/alice").extract()
-        assert len(result) == 1
-        assert result[0].skills_raw == []
+        result = Pipeline([GitHubAdapter("https://github.com/alice")]).run()
+        [profile] = result.candidates
+        assert profile["skills"] == []
+        assert result.source_errors == {"github:alice": "Could not load GitHub repositories"}
 
     @patch("requests.get")
     def test_null_name_on_profile(self, mock_get):

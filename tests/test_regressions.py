@@ -234,6 +234,14 @@ def test_cli_schema_errors_survive_semantic_validation(tmp_path):
                for message in errors)
 
 
+def test_cli_reports_multiple_invalid_github_sources():
+    process = run_cli("--github", "https://example.com/one", "https://example.com/two")
+
+    result = json.loads(process.stdout)
+    assert process.returncode == 1
+    assert result["sources_attempted"] == len(result["source_errors"]) == 2
+
+
 def test_fallback_validators_handle_bad_types(monkeypatch):
     monkeypatch.setattr(schema_validator, "_JSONSCHEMA_AVAILABLE", False)
     record = {"candidate_id": "ada", "location": {"country": 123},
@@ -336,6 +344,13 @@ def test_bio_only_email_does_not_link_github_candidate(monkeypatch):
 
     profile["email"] = "press@example.com"
     assert len(resolve_identity([ats, *adapter.extract()])) == 1
+    profile["email"] = "developer@example.com"
+    [candidate] = Pipeline([adapter]).run().candidates
+    email_methods = {
+        entry["normalized_value"]: entry["method"]
+        for entry in candidate["provenance"] if entry["field"] == "emails"
+    }
+    assert email_methods == {"developer@example.com": "api_field", "press@example.com": "regex"}
 
 
 @pytest.mark.parametrize("rule", ["map_range:[0,2]=Junior,[broken]", "map_range:[3,2]=Invalid", "round:bad", "truncate:"])
