@@ -6,7 +6,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 _HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", re.IGNORECASE | re.ASCII)
-_GITHUB_USERNAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*", re.IGNORECASE)
+_GITHUB_USERNAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*", re.IGNORECASE | re.ASCII)
 _GITHUB_RESERVED = {"orgs", "teams", "marketplace", "features", "pricing"}
 
 
@@ -15,7 +15,7 @@ def normalize_url(raw: str | None) -> tuple[str | None, float]:
     if not isinstance(raw, str):
         return None, 0.0
     url = raw.strip()
-    if not url or any(char.isspace() for char in url):
+    if not url or _invalid_url_chars(url) or any(char.isspace() for char in url):
         return None, 0.0
 
     try:
@@ -63,7 +63,7 @@ def classify_url(url: str | None) -> str:
 
 def extract_github_username(url: str) -> str | None:
     """Extract one account name from an HTTP(S) GitHub profile URL."""
-    if not isinstance(url, str) or any(ord(char) < 32 for char in url):
+    if not isinstance(url, str) or _invalid_url_chars(url) or any(char.isspace() for char in url):
         return None
     try:
         parsed = urlsplit(url)
@@ -76,3 +76,7 @@ def extract_github_username(url: str) -> str | None:
     if len(username) > 39 or not _GITHUB_USERNAME.fullmatch(username):
         return None
     return username if username.lower() not in _GITHUB_RESERVED else None
+
+
+def _invalid_url_chars(url: str) -> bool:
+    return any(char == "\\" or ord(char) < 32 or ord(char) == 127 for char in url)

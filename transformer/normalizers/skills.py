@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 _TAXONOMY_PATH = Path(__file__).parent.parent.parent / "resources" / "skills_taxonomy.json"
-_CLEAN_RE = re.compile(r"[^\w\s\.\+\#\-]")
+_CLEAN_RE = re.compile(r"[^\w\s.+#/\-]")
 
 
 def _load_taxonomy() -> Dict[str, str]:

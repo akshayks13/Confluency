@@ -15,12 +15,13 @@ import re
 from typing import Optional, Tuple
 
 
-_EMAIL_RE = re.compile(r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}")
 _MAILTO_RE = re.compile(r"^mailto:", re.IGNORECASE)
 _ANGLE_RE = re.compile(r"^<(.+)>$")
 _DOMAIN_LABEL = re.compile(r"[^\W_](?:[\w-]*[^\W_])?", re.UNICODE)
-_LOCAL_ATOM = re.compile(r"[\w.!#$%&'*+/=?^`{|}~-]+")
+_LOCAL_CHARS = r"\w.!#$%&'*+/=?^`{|}~-"
+_LOCAL_ATOM = re.compile(rf"[{_LOCAL_CHARS}]+")
 _QUOTED_LOCAL = re.compile(r'"(?:[^"\\]|\\.)+"')
+_EMAIL_RE = re.compile(rf"(?<![@{_LOCAL_CHARS}]){_LOCAL_ATOM.pattern}@[\w.@-]+")
 
 
 def normalize_email(raw: Optional[str]) -> Tuple[Optional[str], float]:
@@ -61,20 +62,15 @@ def normalize_email(raw: Optional[str]) -> Tuple[Optional[str], float]:
 
 def extract_emails_from_text(text: str) -> list[str]:
     """Extract all email addresses from a block of text."""
-    found = _EMAIL_RE.findall(text)
-    normalized = []
-    for raw in found:
-        result, conf = normalize_email(raw)
-        if result and conf > 0:
-            normalized.append(result)
-    # Deduplicate preserving order
-    seen = set()
-    unique = []
-    for e in normalized:
-        if e not in seen:
-            seen.add(e)
-            unique.append(e)
-    return unique
+    emails = {}
+    for match in _EMAIL_RE.finditer(text):
+        raw = match.group().rstrip(".")
+        if raw.startswith("'") and text.startswith("'", match.end()):
+            raw = raw[1:]
+        email, _ = normalize_email(raw)
+        if email:
+            emails[email] = None
+    return list(emails)
 
 
 def is_gmail_alias(email: str) -> bool:

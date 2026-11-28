@@ -141,6 +141,56 @@ def test_short_csv_rows_keep_other_candidates(tmp_path):
     assert candidates[0]["years_experience"] == 0
 
 
+def test_csv_import_uses_populated_aliases_and_repeated_headers(tmp_path):
+    path = tmp_path / "source.csv"
+    path.write_text(
+        "\nname,full_name,email,email,email_address\n"
+        ",Ada Example,bad,ada@example.com,unrelated@example.com\n"
+        ",Grace Example,,,grace@example.com\n"
+    )
+
+    result = Pipeline([CSVAdapter(path)]).run()
+
+    assert [(c["full_name"], c["emails"]) for c in result.candidates] == [
+        ("Ada Example", ["ada@example.com"]),
+        ("Grace Example", ["grace@example.com"]),
+    ]
+    assert result.source_errors == {}
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-32"])
+def test_csv_import_recognizes_unicode_bom_without_chardet(encoding, monkeypatch, tmp_path):
+    monkeypatch.setattr("transformer.adapters.csv_adapter._CHARDET_AVAILABLE", False)
+    path = tmp_path / "source.csv"
+    path.write_text("name,email\nAda Example,ada@example.com\n", encoding=encoding)
+
+    result = Pipeline([CSVAdapter(path)]).run()
+
+    assert result.candidates_total == 1
+    assert result.source_errors == {}
+
+
+def test_ats_import_recovers_usable_aliases_and_current_role(tmp_path):
+    path = tmp_path / "source.json"
+    path.write_text(json.dumps({
+        "name": " ", "candidateName": "Ada Example",
+        "email": "invalid", "emailAddress": "ada@example.com",
+        "currentCompany": "Acme", "currentTitle": "Engineer",
+        "workHistory": [{}, {"company": " "}],
+        "skills": [], "technologies": ["Python"],
+        "education": [{"institution": " ", "school": "Example University"}],
+    }))
+
+    [candidate] = Pipeline([ATSJsonAdapter(path)]).run().candidates
+
+    assert candidate["full_name"] == "Ada Example"
+    assert candidate["emails"] == ["ada@example.com"]
+    assert candidate["experience"][0]["company"] == "Acme"
+    assert candidate["experience"][0]["is_current"] is True
+    assert candidate["skills"][0]["name"] == "Python"
+    assert candidate["education"][0]["institution"] == "Example University"
+
+
 def test_invalid_ats_envelope_reports_source_error(tmp_path):
     path = tmp_path / "source.json"
     path.write_text('{"candidates": null}')

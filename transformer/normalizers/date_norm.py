@@ -14,6 +14,7 @@ import re
 from datetime import date
 from math import isfinite
 from typing import Optional, Tuple
+from unicodedata import decimal
 
 
 def normalize_years_experience(value: object) -> float | None:
@@ -32,7 +33,7 @@ _MONTH_MAP = {
     "may": "05", "june": "06", "july": "07", "august": "08",
     "september": "09", "october": "10", "november": "11", "december": "12",
     "jan": "01", "feb": "02", "mar": "03", "apr": "04",
-    "jun": "06", "jul": "07", "aug": "08", "sep": "09",
+    "jun": "06", "jul": "07", "aug": "08", "sep": "09", "sept": "09",
     "oct": "10", "nov": "11", "dec": "12",
 }
 
@@ -51,8 +52,8 @@ _PATTERNS = [
     (re.compile(r"^([a-zA-Z]+)\.?\s+(\d{4})$"), "month_name_year"),
     # "2020 January"
     (re.compile(r"^(\d{4})\s+([a-zA-Z]+)$"), "year_month_name"),
-    # "Jan '20" or "Jan '20"
-    (re.compile(r"^([a-zA-Z]+)\.?\s+[''`](\d{2})$"), "month_name_short_year"),
+    # "Jan '20" or "Jan ’20"
+    (re.compile(r"^([a-zA-Z]+)\.?\s+['’`](\d{2})$"), "month_name_short_year"),
     # "2020" — year only
     (re.compile(r"^(\d{4})$"), "year_only"),
 ]
@@ -70,6 +71,8 @@ def normalize_date(raw: Optional[str]) -> Tuple[Optional[str], bool, float]:
         return None, False, 0.0
 
     text = raw.strip().lower()
+    if not text.isascii():
+        text = "".join(str(decimal(char, char)) for char in text)
 
     # Check for "current" terms
     if text in _CURRENT_TERMS:

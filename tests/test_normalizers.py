@@ -104,6 +104,10 @@ class TestEmailNormalizer:
         assert "john@example.com" in emails
         assert "jane@test.org" in emails
 
+    def test_extract_complete_address_and_skip_malformed_tokens(self):
+        text = "Write to o'neil@example.com, 'ada@example.com', or bad@@fake@example.com."
+        assert extract_emails_from_text(text) == ["o'neil@example.com", "ada@example.com"]
+
 
 # ---------------------------------------------------------------------------
 # Phone
@@ -209,6 +213,10 @@ class TestDateNormalizer:
         assert date == "2020-01"
         assert conf < 1.0
 
+    def test_localized_date_text_normalizes_to_ascii(self):
+        assert normalize_date("٢٠٢٤-٠٢-٢٩")[0] == "2024-02"
+        assert normalize_date("Sept ’20")[0] == "2020-09"
+
 
 # ---------------------------------------------------------------------------
 # Location
@@ -268,6 +276,9 @@ class TestSkillsNormalizer:
         assert known is False
         assert conf < 1.0
 
+    def test_preserves_slash_in_unknown_skill(self):
+        assert normalize_skill("TCP/IP") == ("Tcp/Ip", 0.7, False)
+
     def test_empty(self):
         name, conf, known = normalize_skill("")
         assert name == ""
@@ -293,6 +304,11 @@ class TestURLNormalizer:
     def test_rejects_malformed_domain_labels(self):
         assert normalize_url("https://example..com")[0] is None
         assert normalize_url("https://-example.com")[0] is None
+
+    def test_rejects_invalid_url_characters_and_github_username(self):
+        assert normalize_url("https://example.com/pa\x01th")[0] is None
+        assert normalize_url("https://example.com/a\\b")[0] is None
+        assert extract_github_username("https://github.com/Kelvin") is None
 
     def test_platform_name_in_path_does_not_set_platform(self):
         assert classify_url("https://example.com/github.com/alice") == "other"

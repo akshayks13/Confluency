@@ -18,6 +18,8 @@ from transformer.adapters.base import SourceAdapter
 from transformer.models.canonical import RawExtraction
 from transformer.normalizers.date_norm import normalize_years_experience
 from transformer.normalizers.email import normalize_email
+from transformer.normalizers.name import normalize_name
+from transformer.normalizers.phone import normalize_phone
 
 logger = logging.getLogger(__name__)
 
@@ -141,16 +143,18 @@ class ATSJsonAdapter(SourceAdapter):
         mapped: Dict[str, Any] = {}
         for ats_key, value in record.items():
             canonical = _ATS_FIELD_MAP.get(ats_key)
-            if canonical and value is not None:
-                # Only take first mapping if duplicate keys exist
-                if canonical not in mapped:
-                    mapped[canonical] = value
+            if canonical is None or value is None:
+                continue
+            if canonical not in mapped or (
+                not _is_usable_field(canonical, mapped[canonical]) and _is_usable_field(canonical, value)
+            ):
+                mapped[canonical] = value
 
         name = _str(mapped.get("full_name"))
         email_value = mapped.get("email")
         emails = _strings(email_value)
 
-        if not name and not any(normalize_email(email)[0] for email in emails):
+        if not normalize_name(name)[0] and not any(normalize_email(email)[0] for email in emails):
             logger.debug("ATS record %d skipped: no name or email", index)
             return None
 
@@ -211,6 +215,28 @@ def _strings(value: Any) -> List[str]:
     return [text for item in values if (text := _str(item))]
 
 
+def _first_text(record: dict, *keys: str) -> str | None:
+    return next((text for key in keys if (text := _str(record.get(key)))), None)
+
+
+def _is_usable_field(field: str, value: Any) -> bool:
+    if field == "full_name":
+        return normalize_name(_str(value))[0] is not None
+    if field == "email":
+        return any(normalize_email(email)[0] for email in _strings(value))
+    if field == "phone":
+        return any(normalize_phone(phone)[0] for phone in _strings(value))
+    if field == "years_experience":
+        return normalize_years_experience(value) is not None
+    if field == "skills":
+        return bool(_parse_skills(value))
+    if field == "experience":
+        return bool(_parse_experience(value, {}))
+    if field == "education":
+        return bool(_parse_education(value))
+    return _str(value) is not None
+
+
 def _parse_skills(val: Any) -> List[str]:
     if not val:
         return []
@@ -230,14 +256,18 @@ def _parse_experience(exp_val: Any, mapped: dict) -> List[dict]:
         for job in exp_val:
             if not isinstance(job, dict):
                 continue
+            company = _first_text(job, "company", "employer", "organization")
+            title = _first_text(job, "title", "jobTitle", "job_title")
+            if not company and not title:
+                continue
             entries.append({
-                "company": _str(job.get("company") or job.get("employer") or job.get("organization")) or "",
-                "title": _str(job.get("title") or job.get("jobTitle") or job.get("job_title")) or "",
-                "start": _str(job.get("start") or job.get("startDate") or job.get("start_date")),
-                "end": _str(job.get("end") or job.get("endDate") or job.get("end_date")),
+                "company": company or "",
+                "title": title or "",
+                "start": _first_text(job, "start", "startDate", "start_date"),
+                "end": _first_text(job, "end", "endDate", "end_date"),
                 "is_current": any(str(job.get(key)).strip().lower() in ("true", "1")
                                   for key in ("current", "isCurrent", "is_current")),
-                "summary": _str(job.get("summary") or job.get("description")),
+                "summary": _first_text(job, "summary", "description"),
             })
     if not entries:
         # Fallback: top-level current_company + title
@@ -263,10 +293,13 @@ def _parse_education(edu_val: Any) -> List[dict]:
     for edu in edu_val:
         if not isinstance(edu, dict):
             continue
+        institution = _first_text(edu, "institution", "school", "university")
+        if not institution:
+            continue
         entries.append({
-            "institution": _str(edu.get("institution") or edu.get("school") or edu.get("university")) or "",
-            "degree": _str(edu.get("degree") or edu.get("qualification")),
-            "field": _str(edu.get("field") or edu.get("major") or edu.get("fieldOfStudy")),
+            "institution": institution,
+            "degree": _first_text(edu, "degree", "qualification"),
+            "field": _first_text(edu, "field", "major", "fieldOfStudy"),
             "end_year": edu.get("endYear") or edu.get("end_year") or edu.get("graduationYear"),
         })
     return entries
