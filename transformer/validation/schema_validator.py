@@ -19,6 +19,7 @@ except ImportError:
     _JSONSCHEMA_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
+_E164_PATTERN = r"^\+[1-9][0-9]{6,14}(?![\s\S])"
 
 
 def _is_json_number(value: Any) -> bool:
@@ -47,7 +48,7 @@ _DEFAULT_OUTPUT_SCHEMA = {
         },
         "phones": {
             "type": "array",
-            "items": {"type": "string", "pattern": "^\\+[1-9]\\d{6,14}$"}
+            "items": {"type": "string", "pattern": _E164_PATTERN}
         },
         "location": {
             "type": ["object", "null"],
@@ -242,9 +243,8 @@ def semantic_validate(output: Dict[str, Any]) -> List[str]:
             )
 
     # Phone format check (belt-and-suspenders over schema)
-    e164_re = re.compile(r"^\+[1-9]\d{6,14}$")
     for phone in _array(output, "phones"):
-        if isinstance(phone, str) and not e164_re.fullmatch(phone):
+        if isinstance(phone, str) and not re.fullmatch(_E164_PATTERN, phone):
             warnings.append(f"Phone not in E.164 format: {phone}")
 
     return warnings

@@ -71,6 +71,9 @@ class ProjectionEngine:
             try:
                 value = self._resolve_path(candidate, spec.source)
                 value = self._apply_filter(value, spec.filter)
+                if spec.required and _is_missing(value):
+                    errors.append(spec.source)
+                    continue
                 value = self._apply_transform(value, spec.transform)
                 value = self._apply_missing_policy(value, spec, candidate)
             except ProjectionValidationError:
@@ -157,6 +160,9 @@ class ProjectionEngine:
             return None
         if index == "*":
             return [self._resolve_parts(item, rest) for item in items]
+        index = index.lstrip("0") or "0"
+        if len(index) > len(str(len(items))):
+            return None
         position = int(index)
         return self._resolve_parts(items[position], rest) if position < len(items) else None
 
@@ -209,9 +215,7 @@ class ProjectionEngine:
         self, value: Any, spec: FieldSpec, candidate: CanonicalCandidate
     ) -> Any:
         """Apply missing value policy when value is None or empty list."""
-        is_missing = value is None or value in ("", [], {})
-
-        if not is_missing:
+        if not _is_missing(value):
             return value
 
         effective_policy = spec.missing_policy or self.config.missing_value_policy
@@ -241,12 +245,19 @@ _OMIT_SENTINEL = _OmitSentinel()
 # ---------------------------------------------------------------------------
 
 def _get_attr(obj: Any, name: str) -> Any:
-    """Get attribute from dataclass, dict, or object."""
-    if obj is None:
-        return None
+    """Resolve data fields without exposing methods or other attributes."""
     if isinstance(obj, dict):
         return obj.get(name)
-    return getattr(obj, name, None)
+    if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+        if any(field.name == name for field in dataclasses.fields(obj)):
+            return getattr(obj, name)
+    return None
+
+
+def _is_missing(value: Any) -> bool:
+    if isinstance(value, list):
+        return all(_is_missing(item) for item in value)
+    return value is None or value in ("", {})
 
 
 def _serialize_value(val: Any) -> Any:
@@ -286,7 +297,7 @@ def _set_nested(d: dict, path: str, value: Any) -> None:
 
 
 def _serialize_location(loc) -> Optional[Dict]:
-    if not loc:
+    if not loc or loc.is_empty():
         return None
     return {"city": loc.city, "region": loc.region, "country": loc.country}
 

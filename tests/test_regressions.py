@@ -1,5 +1,6 @@
 """Regression coverage for candidate linking, exports, and failure reporting."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -11,7 +12,9 @@ from transformer.adapters.csv_adapter import CSVAdapter
 from transformer.confidence import score_candidate
 from transformer.merge.conflict import merge_extractions
 from transformer.merge.identity import resolve_identity
-from transformer.models.canonical import CanonicalCandidate, ConfigValidationError, ExperienceEntry, Skill
+from transformer.models.canonical import (
+    CanonicalCandidate, ConfigValidationError, ExperienceEntry, ProjectionValidationError, Skill,
+)
 from transformer.pipeline import Pipeline
 from transformer.projection.config import FieldSpec, ProjectionConfig, load_projection_config
 from transformer.projection.engine import ProjectionEngine
@@ -205,7 +208,7 @@ def test_invalid_ats_envelope_reports_source_error(tmp_path):
 
 def run_cli(*args):
     return subprocess.run([sys.executable, "-m", "transformer", *map(str, args)],
-                          cwd=ROOT, check=False, capture_output=True, text=True)
+                          cwd=ROOT, check=False, capture_output=True, text=True, timeout=15)
 
 
 def test_cli_keeps_partial_results_and_returns_failure(tmp_path):
@@ -242,6 +245,18 @@ def test_cli_reports_multiple_invalid_github_sources():
     assert result["sources_attempted"] == len(result["source_errors"]) == 2
 
 
+def test_cli_summary_reads_explicit_ats_score(tmp_path):
+    path = tmp_path / "source.json"
+    path.write_text('{"name": "Ada Example", "email": "ada@example.com"}')
+    process = run_cli("--ats", path, "--config", ROOT / "configs" / "ats_integration.yaml",
+                      "--no-confidence", "--summary")
+
+    [candidate] = json.loads(process.stdout)["candidates"]
+    assert process.returncode == 0
+    assert "overall_confidence" not in candidate
+    assert f"{candidate['data_quality_score']:.3f}  ada@example.com" in process.stderr
+
+
 def test_fallback_validators_handle_bad_types(monkeypatch):
     monkeypatch.setattr(schema_validator, "_JSONSCHEMA_AVAILABLE", False)
     record = {"candidate_id": "ada", "location": {"country": 123},
@@ -268,6 +283,17 @@ def test_cli_rejects_writing_to_an_input_alias(tmp_path, flag):
     assert process.returncode == 1
     assert "would overwrite" in process.stderr
     assert source.read_text() == original
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="Named pipes need POSIX")
+def test_cli_rejects_named_pipe_as_log_file(tmp_path):
+    pipe = tmp_path / "log"
+    os.mkfifo(pipe)
+
+    process = run_cli("--csv", ROOT / "sample_inputs" / "recruiter_export.csv", "--log-file", pipe)
+
+    assert process.returncode == 1
+    assert "Expected a regular log file" in process.stderr
 
 
 def test_cli_preserves_existing_export_when_replace_fails(monkeypatch, tmp_path):
@@ -380,6 +406,30 @@ def test_explicit_projection_wins_over_auto_metadata():
     assert "overall_confidence" not in ProjectionEngine(config).project(candidate)
 
 
+def test_projection_does_not_export_methods_or_empty_wildcard_values():
+    candidate = CanonicalCandidate(experience=[ExperienceEntry("Acme", "Engineer")])
+    config = ProjectionConfig(fields=[
+        FieldSpec("emails.copy", "method"),
+        FieldSpec("experience[*].start", "start_dates", missing_policy="omit"),
+        FieldSpec("experience[00000].company", "company"),
+    ])
+
+    output = ProjectionEngine(config).project(candidate)
+
+    assert output["method"] is None
+    assert "start_dates" not in output
+    assert output["company"] == "Acme"
+
+
+def test_required_projection_checks_source_before_transform():
+    field = FieldSpec("years_experience", "has_experience", required=True, transform="bool_from_path")
+    engine = ProjectionEngine(ProjectionConfig(fields=[field]))
+
+    with pytest.raises(ProjectionValidationError, match="years_experience"):
+        engine.project(CanonicalCandidate())
+    assert engine.project(CanonicalCandidate(years_experience=0))["has_experience"] is False
+
+
 def test_invalid_json_record_is_reported_and_other_records_are_exported(tmp_path):
     source = tmp_path / "source.csv"
     source.write_text("name,email\nAda,ada@example.com\nNaN,other@example.com\n")
@@ -428,6 +478,14 @@ def test_validation_rejects_nonfinite_numbers(score):
     assert errors[0].startswith("[overall_confidence]")
 
 
+@pytest.mark.parametrize("phone", ["+14155550101\n", "+1٤١٥٥٥٥٠١٠١"])
+def test_validation_rejects_non_e164_phone_text(phone):
+    record = {"candidate_id": "record", "phones": [phone]}
+
+    assert not schema_validator.validate_output(record)[0]
+    assert schema_validator.semantic_validate(record)
+
+
 def test_location_conflict_compares_city_region_and_country():
     ats = make_extraction("ats:one", "ats_json", location_raw="Bristol, UK")
     csv = make_extraction("csv:one", "csv", location_raw="Bristol, GB, Region unavailable")
@@ -435,6 +493,15 @@ def test_location_conflict_compares_city_region_and_country():
 
     assert record.location.country == "GB"
     assert [entry.source for entry in record.conflicts()] == ["csv:one"]
+
+
+def test_projection_can_retain_raw_remote_location():
+    ats = make_extraction("ats:one", "ats_json", location_raw="Remote")
+    candidate = merge_extractions("remote", [ats])
+    config = ProjectionConfig(fields=[FieldSpec("location.raw", "work_location")])
+
+    assert ProjectionEngine(config).project(candidate)["work_location"] == "Remote"
+    assert ProjectionEngine(ProjectionConfig()).project(candidate)["location"] is None
 
 
 def test_duplicate_job_preserves_missing_details_from_other_sources():

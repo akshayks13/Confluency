@@ -61,6 +61,7 @@ def merge_extractions(
     all_skills: Dict[str, List[Any]] = {}              # canonical → [aliases, max_conf, sources]
 
     scalar_candidates: _ScalarOptions = {}
+    fallback_location = None
 
     for extraction in extractions_sorted:
         src_priority = max(0.0, min(extraction.base_confidence, 1.0))
@@ -121,6 +122,8 @@ def merge_extractions(
                 field_conf = conf * src_priority
                 _add_scalar(scalar_candidates, provenance, "location", loc,
                             extraction.location_raw, field_conf, extraction)
+            elif conf and fallback_location is None:
+                fallback_location = loc
 
         # ---- Scalar: headline ----
         if extraction.headline and (hl := extraction.headline.strip()[:200]):
@@ -167,7 +170,7 @@ def merge_extractions(
 
     # --- Resolve scalar conflicts and assign winning values ---
     candidate.full_name = _resolve_scalar(scalar_candidates, "full_name")
-    candidate.location = _resolve_scalar(scalar_candidates, "location")
+    candidate.location = _resolve_scalar(scalar_candidates, "location") or fallback_location
     candidate.headline = _resolve_scalar(scalar_candidates, "headline")
     candidate.years_experience = _resolve_scalar(scalar_candidates, "years_experience")
 

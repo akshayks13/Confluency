@@ -25,9 +25,6 @@ from transformer.adapters.base import SourceAdapter
 from transformer.pipeline import Pipeline
 from transformer.projection.config import load_projection_config, default_projection_config
 
-_PIPELINE_VERSION = "1.0.0"
-
-
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="transformer",
@@ -44,7 +41,7 @@ Examples:
   # ATS JSON + GitHub
   python3 -m transformer.cli --ats sample_inputs/ats_candidates.json --github https://github.com/torvalds
 
-  # All three sources with custom projection
+  # CSV and ATS with a custom projection
   python3 -m transformer.cli \\
     --csv sample_inputs/recruiter_export.csv \\
     --ats sample_inputs/ats_candidates.json \\
@@ -110,7 +107,7 @@ Examples:
     output_group.add_argument(
         "--summary",
         action="store_true",
-        help="Print a human-readable summary table after the JSON output",
+        help="Print a human-readable summary to stderr",
     )
 
     # Logging
@@ -132,6 +129,13 @@ Examples:
 def setup_logging(level: str, log_file: Optional[str]) -> None:
     handlers: List[logging.Handler] = [logging.StreamHandler(sys.stderr)]
     if log_file:
+        try:
+            mode = Path(log_file).stat().st_mode
+        except FileNotFoundError:
+            pass
+        else:
+            if not stat.S_ISREG(mode):
+                raise OSError(f"Expected a regular log file: {log_file}")
         handlers.append(logging.FileHandler(log_file, encoding="utf-8"))
 
     logging.basicConfig(
@@ -277,7 +281,7 @@ def _print_summary(result) -> None:
         for c in result.candidates:
             cid = str(c.get("candidate_id") or "?")[:12]
             name = c.get("full_name") or c.get("candidate_name") or "(no name)"
-            conf = c.get("overall_confidence")
+            conf = c.get("overall_confidence", c.get("data_quality_score"))
             conf = conf if type(conf) in (float, int) and 0 <= conf <= 1 else 0.0
             addresses = c.get("emails")
             emails = ", ".join(email for email in addresses if isinstance(email, str)) if isinstance(addresses, list) else ""
